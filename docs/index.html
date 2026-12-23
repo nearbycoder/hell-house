@@ -14,63 +14,104 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/title.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="site/walk/00.webp" as="fetch" type="image/webp" crossorigin>
 <link rel="stylesheet" href="site/site.css">
 </head>
 <body>
+<canvas id="wall" aria-hidden="true"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="scratch" x="-10%" y="-20%" width="120%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".035 .05" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="11"/></filter></svg>
 
-<header id="walk">
-  <div class="stage">
-    <canvas id="film" role="img" aria-label="A dark upstairs corridor lit by a torch. Something tall, in a long pale dress, is standing at the far end."></canvas>
-    <img id="still" src="site/walk/06.webp" alt="" width="1600" height="900" fetchpriority="high">
+<nav class="bar" aria-label="Quick links"><button type="button" data-sound aria-pressed="false"><span>Turn the sound on</span></button><a class="go" href="play/">Go inside</a></nav>
+
+<header class="scene" data-film="walk" data-n="72" data-calm=".55" data-focus=".5 .46">
+  <div class="pin">
+    <noscript><img class="still" src="site/walk/40.webp" width="1600" height="900" alt=""></noscript>
     <div class="title">
       <h1>Hell House</h1>
       <p>Your sister disappeared when you were nine.<br>Last night, she telephoned.</p>
-      <p class="acts"><a class="go" href="play/">Go inside</a><button id="hear" type="button" aria-pressed="false">Turn the sound on</button></p>
+      <p class="acts"><a class="go" href="play/">Go inside</a><button type="button" data-sound aria-pressed="false"><span>Turn the sound on</span></button></p>
     </div>
-    <p class="line" style="--at:.24">It has no voice of its own.</p>
-    <p class="line" style="--at:.42">So it borrows.</p>
-    <p class="line" style="--at:.6">When it asks you something,</p>
-    <p class="line" style="--at:.76">don’t answer.</p>
+    <p class="line" data-at=".27">It has no voice of its own.</p>
+    <p class="line" data-at=".44">So it borrows.</p>
+    <p class="line" data-at=".61">When it asks you something,</p>
+    <p class="line" data-at=".78">don’t answer.</p>
   </div>
 </header>
 
 <main>
+  <section class="count">
+    <div class="pin">
+      <span id="num" aria-hidden="true">40</span>
+      <svg id="tally" viewBox="0 0 480 290" aria-hidden="true"></svg>
+      <h2>You counted to forty, and then you stopped.</h2>
+    </div>
+  </section>
+
   <section class="text">
-    <h2>You were playing hide and seek.</h2>
-    <p>You counted to forty, and then you stopped. That was thirty years ago. Nora was seven, and nobody ever found her.</p>
-    <p>Now the telephone rings in a house where the line was cut off long ago, and she’s on the other end, and she’s still seven. She says you stopped counting.</p>
-    <p>So you drive back in the rain, and the front door is already open.</p>
+    <p class="scrawl" aria-hidden="true">are you still counting</p>
+    <p class="scrub">That was thirty years ago. You were playing hide and seek. Nora was seven, and nobody ever found her.</p>
+    <p class="scrub">Now the telephone rings in a house where the line was cut off long ago, and she’s on the other end, and she’s still seven.</p>
+    <p class="scrub">So you drive back in the rain, and the front door is already open.</p>
   </section>
 
   <section class="tapes" aria-labelledby="tapes-h">
+    <p class="scrawl" aria-hidden="true">that isn’t her</p>
     <h2 id="tapes-h">Things it has said</h2>
     <ol>
-      <li><button type="button" data-v="v_ph_nora1" aria-label="Play Nora, on the telephone"></button><div><h3>Nora, on the telephone</h3><p>“You came back. Come upstairs, Ellis. I found the best hiding place.”</p></div></li>
-      <li><button type="button" data-v="v_tape1" aria-label="Play your father, tape one"></button><div><h3>Your father, tape one</h3><p>“The house has begun to use our voices. It has none of its own, you see. It borrows. This morning I heard my wife call to me from the cellar. She was standing beside me at the time.”</p></div></li>
-      <li><button type="button" data-v="v_h_borrow2" aria-label="Play your mother, outside the wardrobe"></button><div><h3>Your mother, outside the wardrobe</h3><p>“There’s nobody in the wardrobe, darling. Is there?”</p></div></li>
-      <li><button type="button" data-v="v_count" aria-label="Play somebody, in the pipes"></button><div><h3>Somebody, in the pipes</h3><p>“Thirty-one. Thirty-two. Thirty-three.”</p></div></li>
+      <li>
+        <button type="button" data-v="v_ph_nora1" data-lead="0.3" aria-label="Play Nora, on the telephone"><span class="shell" aria-hidden="true"><span class="label">Nora</span><span class="window"><i></i><i></i></span></span></button>
+        <div><h3>Nora, on the telephone</h3><p>“You came back. Come upstairs, Ellis. I found the best hiding place.”</p><canvas aria-hidden="true"></canvas></div>
+      </li>
+      <li>
+        <button type="button" data-v="v_tape1" data-lead="0.3" aria-label="Play your father, tape one"><span class="shell" aria-hidden="true"><span class="label">1</span><span class="window"><i></i><i></i></span></span></button>
+        <div><h3>Your father, tape one</h3><p>“The house has begun to use our voices. It has none of its own, you see. It borrows. This morning I heard my wife call to me from the cellar. She was standing beside me at the time.”</p><canvas aria-hidden="true"></canvas></div>
+      </li>
+      <li>
+        <button type="button" data-v="v_h_borrow2" data-lead="0.3" aria-label="Play your mother, outside the wardrobe"><span class="shell" aria-hidden="true"><span class="label">Mother</span><span class="window"><i></i><i></i></span></span></button>
+        <div><h3>Your mother, outside the wardrobe</h3><p>“There’s nobody in the wardrobe, darling. Is there?”</p><canvas aria-hidden="true"></canvas></div>
+      </li>
+      <li>
+        <button type="button" data-v="v_count" data-lead="0.3" aria-label="Play somebody, in the pipes"><span class="shell" aria-hidden="true"><span class="label">?</span><span class="window"><i></i><i></i></span></span></button>
+        <div><h3>Somebody, in the pipes</h3><p>“Thirty-one. Thirty-two. Thirty-three.”</p><canvas aria-hidden="true"></canvas></div>
+      </li>
     </ol>
   </section>
 
-  <figure class="wide"><img src="site/hide.webp" width="1600" height="900" loading="lazy" alt="The view from inside a wardrobe, through the slats. Something with very long arms is standing right in front of the door."><figcaption>It’s listening for you. It hears running, doors and a careless step. Get in the wardrobe, and keep still.</figcaption></figure>
-
-  <section class="pair">
-    <img id="portrait" src="site/father.webp" data-other="site/father_x.webp" width="900" height="900" loading="lazy" alt="A cracked oil portrait of a severe, grey-bearded man in a black coat.">
-    <div>
-      <h2>The paintings change when you aren’t looking.</h2>
-      <p>Scroll away from this one and come back.</p>
+  <section class="scene hide" data-film="hide" data-n="44" data-calm=".62" data-focus=".5 .42" aria-label="From inside the wardrobe">
+    <div class="pin">
+      <noscript><img class="still" src="site/hide/22.webp" width="1600" height="900" alt=""></noscript>
+      <h2 id="hide-say">Get in the wardrobe.</h2>
+      <p>It’s listening for you. It hears running, doors and a careless step.</p>
     </div>
   </section>
 
-  <section class="pair flip">
-    <img src="site/mirror.webp" width="1200" height="900" loading="lazy" alt="A bathroom mirror. It shows the room, and something with a wide open mouth standing in it. It doesn’t show you.">
-    <div>
-      <h2>You won’t like the mirror.</h2>
-      <p>There’s one in the bathroom upstairs. Look for yourself in it.</p>
+  <section class="portraits" aria-labelledby="port-h">
+    <p class="scrawl" aria-hidden="true">don’t turn round</p>
+    <h2 id="port-h">The paintings change when you aren’t looking.</h2>
+    <p><span class="fine">Hold your torch on one of them. Then look away.</span><span class="touch">Scroll past them, then come back.</span></p>
+    <div class="row">
+      <figure>
+        <div class="frame"><img src="site/father.webp" width="720" height="720" loading="lazy" alt="An oil portrait of a severe, grey-bearded man in a black coat."><img src="site/father_x.webp" width="720" height="720" loading="lazy" alt="The same portrait. His eyes are gone and his mouth is wide open."></div>
+        <figcaption>Your father</figcaption>
+      </figure>
+      <figure>
+        <div class="frame"><img src="site/mother.webp" width="720" height="720" loading="lazy" alt="An oil portrait of a woman in black lace with a small, kind smile."><img src="site/mother_x.webp" width="720" height="720" loading="lazy" alt="The same portrait. Her eyes are gone and the smile is far too wide."></div>
+        <figcaption>Your mother</figcaption>
+      </figure>
+      <figure>
+        <div class="frame"><img src="site/nora.webp" width="720" height="720" loading="lazy" alt="An oil portrait of a young girl in a white collar."><img src="site/nora_x.webp" width="720" height="720" loading="lazy" alt="The same portrait. She has turned to face the wall."></div>
+        <figcaption>Nora</figcaption>
+      </figure>
     </div>
   </section>
 
-  <figure class="wide"><img src="site/furnace.webp" width="1600" height="900" loading="lazy" alt="A cellar lit red by a furnace. The brick walls are covered from floor to ceiling in chalk tally marks."><figcaption>Somebody has been down here, counting.</figcaption></figure>
+  <section class="scene mirror" data-film="mirror" data-n="28" data-calm=".6" data-focus=".5 .45" data-gain=".72" aria-label="The bathroom mirror">
+    <div class="pin">
+      <noscript><img class="still" src="site/mirror/16.webp" width="1600" height="900" alt=""></noscript>
+      <p class="line" data-at=".14">You won’t like the mirror.</p>
+      <p class="line" data-at=".52">Look for yourself in it.</p>
+    </div>
+  </section>
 
   <section class="know">
     <h2>Before you go in</h2>
@@ -89,9 +130,12 @@
     <p><a href="https://github.com/nearbycoder/hell-house">Read the source on GitHub</a></p>
   </section>
 
-  <section class="end">
-    <p>It’s ringing.</p>
-    <a class="go" href="play/">Go inside</a>
+  <section class="scene end" data-film="phone" data-n="1" data-gain=".85">
+    <div class="pin">
+      <noscript><img class="still" src="site/phone/00.webp" width="1600" height="900" alt=""></noscript>
+      <h2>It’s ringing.</h2>
+      <a class="go" href="play/">Go inside</a>
+    </div>
   </section>
 </main>
 

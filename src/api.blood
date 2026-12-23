@@ -133,7 +133,7 @@ pub fn Game.warp(mut g: Game, beat: u32, p: V3, yaw: f32, pitch: f32) {
     if after(b, Beat.Nora) { g.keep.nora_key = true }
     if after(b, Beat.Key) { g.h.doors[D_NORA].locked = false }
     if after(b, Beat.Hide) { g.keep.cellar_key = true }
-    if b == Beat.Bath { g.h.lamps[L_BATH].to = 1.0 }
+    if b == Beat.Bath || b == Beat.Mirror { g.h.lamps[L_BATH].to = 1.0 }
     if after(b, Beat.Bath) { g.keep.balcony = true }
     if b == Beat.Roam {
         g.place(.Wander, g.h.nav[21], 0.0)

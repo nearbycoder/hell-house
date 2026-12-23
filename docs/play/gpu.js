@@ -241,7 +241,7 @@ export async function createRenderer(canvas, base, progress = () => {}) {
   const slots = Array.from({ length: SLOTS }, () => ({ id: -1, age: 1e9 }));
   const moonDir = norm([-0.35, -0.55, -0.75]);
   const moonVP = (() => { const c = [2, 1, 3], e = c.map((v, i) => v - moonDir[i] * 25); return mul(ortho(-15, 15, -13, 13, 1, 50), look(e, moonDir)); })();
-  let moonDrawn = false, frame = 0, steps = small ? 8 : 14;
+  let grain = 1, moonDrawn = false, frame = 0, steps = small ? 8 : 14;
 
   function geometry(ps, vp, draws, n, skip, only) {
     ps.setVertexBuffer(0, vb);
@@ -280,7 +280,7 @@ export async function createRenderer(canvas, base, progress = () => {}) {
       if (k >= 0) { slots[k].age++; if (slots[k].age > 1e8) redo.push([k, i]); }
     }
     if (!redo.length && nl) { let b = -1; for (let i = 0; i < nl; i++) { const k = gData[120 + i * 12]; if (k >= 0 && (b < 0 || slots[k].age > slots[gData[120 + b * 12]].age)) b = i; } if (b >= 0) redo.push([gData[120 + b * 12], b]); }
-    gData.set([W, H, 0, 0], 112 + 7 * 12 + 8);
+    gData.set([W, H, grain, 0], 112 + 7 * 12 + 8);
     dev.queue.writeBuffer(gBuf, 0, gData);
     dev.queue.writeBuffer(matBuf, 0, mats); dev.queue.writeBuffer(drawBuf, 0, draws);
     const nh = Math.min(4096, hud.length / 12); if (nh) dev.queue.writeBuffer(hudBuf, 0, hud, 0, nh * 12);
@@ -338,6 +338,7 @@ export async function createRenderer(canvas, base, progress = () => {}) {
   return {
     adv, setMesh, draw, device: dev,
     get scale() { return scale; }, set scale(v) { scale = v; },
+    set grain(v) { grain = v; },
     get steps() { return steps; }, set steps(v) { steps = v; },
   };
 }

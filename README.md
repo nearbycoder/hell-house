@@ -8,7 +8,7 @@ Hell House is a first-person horror game that runs in your browser. It's free, i
 
 **[Play it](https://nearbycoder.github.io/hell-house/play/)** or [see the site](https://nearbycoder.github.io/hell-house/).
 
-![A dark corridor lit by a torch, with a tall pale figure standing in it](docs/site/walk/22.webp)
+![A dark corridor lit by a torch, with a tall pale figure standing in it](docs/site/walk/48.webp)
 
 It contains sudden loud noises, flashing light, being chased, a child in danger, and death. In the settings you can reduce the flashing, and you can stop it from catching you.
 

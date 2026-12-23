@@ -24,7 +24,7 @@ fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.299, 0.587, 0.114)); }
   let lb = luma(b);
   var c = select(b, a, lb < lo || lb > hi);
   let n = hash2(floor(v.pos.xy / max(1.0, g.size.y / 1080.0)) + fract(g.eye.w * 7.13) * 619.0) - 0.5;
-  c += n * (0.05 + 0.035 * g.right.w) * (1.0 - 0.6 * luma(c)) * (1.0 - g.fx.x * 0.6);
+  c += g.l[7].s.z * n * (0.05 + 0.035 * g.right.w) * (1.0 - 0.6 * luma(c)) * (1.0 - g.fx.x * 0.6);
   return vec4f(c, 1);
 }
 struct H { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) k: vec4f, @location(2) @interpolate(flat) solid: f32 }
