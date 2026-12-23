@@ -140,11 +140,13 @@ struct Surf { c: vec3f, rough: f32, spec: f32, e: vec3f, bump: f32, layer: i32, 
     case 5, 30: { s.layer = 5; s.scale = 0.85; s.rough = 0.72; s.bump = 1.7; }
     case 6: { s.layer = 6; s.scale = 0.6; s.rough = 0.55; s.bump = 1.6; }
     case 7: { s.layer = 7; s.scale = 0.36; s.rough = 0.98; s.bump = 0.6; }
-    case 8: { s.layer = 8; s.scale = 1.3; s.rough = 0.95; s.bump = 0.8; }
+    case 8: { s.layer = 8; s.scale = 0.8; s.rough = 0.95; s.bump = 0.7; }
     case 9: { s.layer = 9; s.scale = 0.75; s.rough = 0.2; s.bump = 0.9; }
     case 10, 11, 12, 13, 14, 15, 16, 17, 18, 19: { s.layer = mat; s.rough = 0.42; s.bump = 0.25; }
+    case 50, 51, 52, 53, 54, 55, 56, 57, 58, 59: { s.layer = mat - 30; s.rough = 0.42; s.bump = 0.25; }
     default: {}
   }
+  let pic = (mat >= 10 && mat < 20) || mat >= 50;
   var uv = v.uv;
   if (mat <= 1) {
     // the walls breathe, a little, when you're frightened
@@ -154,8 +156,8 @@ struct Surf { c: vec3f, rough: f32, spec: f32, e: vec3f, bump: f32, layer: i32, 
   if (s.layer >= 0) {
     let k = s.scale; let suv = uv * vec2f(k, -k);
     let gx = dx * vec2f(k, -k); let gy = dy * vec2f(k, -k);
-    let flat_uv = select(suv, uv, mat >= 10 && mat < 20);
-    let fx = select(gx, dx, mat >= 10 && mat < 20); let fy = select(gy, dy, mat >= 10 && mat < 20);
+    let flat_uv = select(suv, uv, pic);
+    let fx = select(gx, dx, pic); let fy = select(gy, dy, pic);
     s.c = textureSampleGrad(tex, samp, flat_uv, s.layer, fx, fy).rgb;
     let h0 = dot(s.c, vec3f(0.33));
     let e = max(length(fx) + length(fy), 0.0012);
@@ -202,10 +204,28 @@ struct Surf { c: vec3f, rough: f32, spec: f32, e: vec3f, bump: f32, layer: i32, 
       n = normalize(mix(n, vec3f(r.x * 0.03, 1, r.y * 0.03), pool));
     }
     case 7: { s.c *= vec3f(0.55, 0.42, 0.42) * (0.5 + 0.7 * grime); s.spec = 0.02; }
-    case 8: { s.c *= vec3f(0.55, 0.56, 0.52); s.spec = 0.02; }
+    case 8: {
+      // sheets, a grey wool blanket, a patchwork quilt, mattress ticking
+      let lum = dot(s.c, vec3f(0.33));
+      if (v.seed < 0.1) { s.c *= vec3f(0.5, 0.475, 0.41) * (0.55 + 0.6 * grime); }
+      else if (v.seed < 0.4) {
+        s.c = vec3f(0.085, 0.08, 0.072) * (0.5 + lum) * (0.75 + 0.4 * noise2(v.uv * 160.0));
+      } else if (v.seed < 0.6) {
+        let q = v.uv * 6.0; let cell = floor(q); let f = fract(q) - 0.5; let h = hash2(cell + 5.0);
+        var c = mix(vec3f(0.2, 0.05, 0.045), vec3f(0.05, 0.075, 0.12), step(0.3, h)); c = mix(c, vec3f(0.24, 0.2, 0.13), step(0.55, h)); c = mix(c, vec3f(0.07, 0.1, 0.06), step(0.8, h));
+        let dots = smoothstep(0.35, 0.25, length(fract(q * 4.0) - 0.5)) * step(0.5, hash2(cell + 9.0));
+        s.c = mix(c, vec3f(0.3, 0.27, 0.2), dots * 0.5) * (0.4 + 0.9 * lum) * (0.6 + 0.4 * smoothstep(0.5, 0.44, max(abs(f.x), abs(f.y))));
+      } else {
+        s.c = mix(vec3f(0.34, 0.31, 0.24), vec3f(0.04, 0.05, 0.075), smoothstep(0.55, 0.6, abs(fract(v.uv.x * 22.0) - 0.5) * 2.0) * 0.8) * (0.3 + lum) * (0.35 + 0.8 * grime);
+      }
+      s.spec = 0.02;
+    }
     case 9: { s.c *= vec3f(0.62, 0.66, 0.6) * (0.55 + 0.6 * grime); }
     case 10, 11, 12, 13, 14, 15, 16: { s.c *= 0.8; }
-    case 17, 18: { s.c *= 0.6; s.rough = 0.8; }
+    case 50, 51, 52, 53, 54, 55, 57: { s.c *= 0.8; }
+    case 18, 56: { s.c *= 0.6; s.rough = 0.8; }
+    // paler than the wall it's pinned to, so you can't miss it
+    case 17, 58, 59: { s.c = mix(s.c, vec3f(dot(s.c, vec3f(0.33))), 0.55) * vec3f(0.8, 0.8, 0.78); s.rough = 0.9; }
     case 20: { s.c = vec3f(0.045, 0.042, 0.04) + vec3f(0.05, 0.02, 0.008) * smoothstep(0.42, 0.85, noise3(v.wp * 9.0) * 0.5 + noise3(v.wp * 31.0) * 0.3 + noise3(v.wp * 90.0) * 0.25); s.rough = 0.45; s.spec = 0.25; }
     case 21: { s.c = vec3f(0.3, 0.2, 0.07) * (0.5 + 0.7 * noise3(v.wp * 22.0)); s.rough = 0.3; s.spec = 0.5; }
     case 22: { return vec4f(night(v.wp, v.n, flash, t), 1); }
@@ -292,7 +312,18 @@ struct Surf { c: vec3f, rough: f32, spec: f32, e: vec3f, bump: f32, layer: i32, 
     case 37: { s.c = mix(vec3f(0.05, 0.055, 0.03), vec3f(0.1, 0.05, 0.02), noise3(v.wp * 9.0)); s.rough = 0.06; s.spec = 0.09; }
     case 38: {
       let rim = pow(1.0 - abs(dot(n, view)), 2.0);
-      s.c = vec3f(0.13, 0.012, 0.014) * (0.35 + 0.6 * noise3(v.wp * 6.0) + rim * 1.4); s.rough = 1.0; s.spec = 0.01;
+      var c = vec3f(0.1, 0.011, 0.012);
+      if (v.seed > 0.1) { c = vec3f(0.022, 0.05, 0.028); }
+      if (v.seed > 0.6) { c = vec3f(0.03, 0.04, 0.07); }
+      if (v.seed > 0.4 && v.seed < 0.6) {
+        // leather, cracked where it's been sat on
+        let crack = smoothstep(0.0, 0.1, abs(noise3(v.wp * 58.0) - 0.5) + 0.05 * noise3(v.wp * 9.0));
+        s.c = vec3f(0.075, 0.032, 0.016) * (0.5 + 0.7 * noise3(v.wp * 7.0)) * (0.72 + 0.28 * crack); s.rough = 0.5; s.spec = 0.04;
+      } else {
+        // the nap lies in patches, and is worn through on the edges
+        let nap = noise3(v.wp * 5.0) * 0.6 + noise3(v.wp * 17.0) * 0.4;
+        s.c = c * (0.3 + 0.75 * nap + rim * 1.2) * (0.86 + 0.28 * noise2(v.uv * 420.0)); s.rough = 1.0; s.spec = 0.01;
+      }
     }
     case 39: {
       let p = v.uv - 0.5; let r = length(p); let a = atan2(p.x, -p.y) / 6.2831853 * 12.0;
@@ -300,6 +331,26 @@ struct Surf { c: vec3f, rough: f32, spec: f32, e: vec3f, bump: f32, layer: i32, 
       let hour = step(abs(fract(a + 0.5) - 0.5), 0.09) * step(0.34, r) * step(r, 0.44);
       let ring = step(abs(r - 0.46), 0.008) + step(abs(r - 0.32), 0.004);
       s.c = mix(s.c, vec3f(0.01), clamp(hour + ring, 0.0, 1.0)); s.rough = 0.25;
+    }
+    case 41: {
+      let worn = smoothstep(0.42, 0.68, noise3(v.wp * 34.0) * 0.6 + noise3(v.wp * 120.0) * 0.4);
+      s.c = mix(vec3f(0.27, 0.165, 0.052), vec3f(0.05, 0.022, 0.012), worn) * (0.6 + 0.5 * noise3(v.wp * 11.0)); s.rough = 0.38 + 0.3 * worn; s.spec = mix(0.4, 0.05, step(0.5, worn));
+    }
+    case 42: {
+      let old = noise3(v.wp * 13.0) * 0.6 + noise3(v.wp * 47.0) * 0.4;
+      s.c = mix(vec3f(0.27, 0.105, 0.05), vec3f(0.05, 0.035, 0.025), smoothstep(0.35, 0.7, old)); s.rough = 0.3 + 0.25 * old; s.spec = 0.4;
+    }
+    case 43: {
+      // coal breaks flat: every face is black until it catches you
+      let fn_ = normalize(cross(px, py)); let face = select(-fn_, fn_, dot(fn_, view) > 0.0);
+      let chip = floor(v.wp * 34.0);
+      n = normalize(face + (vec3f(hash1(dot(chip, vec3f(1.0, 57.0, 113.0))), hash1(dot(chip, vec3f(71.0, 3.0, 29.0))), hash1(dot(chip, vec3f(13.0, 91.0, 7.0)))) - 0.5) * 0.7);
+      s.c = vec3f(0.0035, 0.0035, 0.004); s.rough = 0.38; s.spec = 0.02;
+    }
+    case 44: {
+      // the silver has gone; it only remembers shapes
+      let rot = smoothstep(0.45, 0.8, noise3(v.wp * 6.0) * 0.6 + noise3(v.wp * 27.0) * 0.3 + noise3(v.wp * 90.0) * 0.12);
+      s.c = mix(vec3f(0.004, 0.005, 0.006), vec3f(0.02, 0.016, 0.011), rot); s.rough = 0.1 + 0.25 * rot; s.spec = 0.05;
     }
     case 40: { return vec4f(vec3f(3.2, 2.7, 2.1) * lamp_i(13.0) * (0.35 + 0.25 * v.uv.y) + vec3f(0.001), 1); }
     default: {}

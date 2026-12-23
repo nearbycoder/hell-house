@@ -47,7 +47,9 @@ Blood decides everything, and the page only shows it. The WebAssembly module imp
 
 | | |
 |---|---|
-| `src/house.blood`, `src/furnish.blood` | The house, built in code from walls, holes and furniture |
+| `src/house.blood` | The house itself: walls, doorways, stairs, panelling, cornices and picture frames |
+| `src/pieces.blood` | The furniture, piece by piece |
+| `src/furnish.blood` | What stands and hangs where, room by room |
 | `src/body.blood` | The thing in it: a signed-distance sculpture, meshed at load and bent by sixteen bones |
 | `src/hush.blood` | How it hears, sees, searches and hunts |
 | `src/story.blood` | The script, beat by beat, and the small wrongnesses in between |

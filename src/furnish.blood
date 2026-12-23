@@ -9,7 +9,7 @@ pub const AT_LETTER: V3 = V3 { x: -9.0, y: 4.2, z: 2.35 }
 pub const AT_SINK: V3 = V3 { x: 2.2, y: 4.25, z: -4.0 }
 pub const AT_MUSICBOX: V3 = V3 { x: 7.9, y: 4.33, z: 1.7 }
 pub const AT_TAPE3: V3 = V3 { x: 3.5, y: 4.0, z: 4.55 }
-pub const AT_DRAWING: V3 = V3 { x: 3.24, y: 4.95, z: 3.3 }
+pub const AT_DRAWING: V3 = V3 { x: 3.2, y: 4.68, z: 4.55 }
 pub const AT_WARDROBE_N: V3 = V3 { x: 3.62, y: 3.4, z: 2.0 }
 pub const AT_WARDROBE_P: V3 = V3 { x: -8.9, y: 3.4, z: 6.2 }
 pub const AT_TAPE4: V3 = V3 { x: 9.55, y: -2.42, z: 12.4 }
@@ -189,37 +189,83 @@ priv fn sheet_pt(i: u32, j: u32, k: u32) -> V3 {
 }
 
 pub fn House.furnish(mut h: House) {
+    h.furnish_ground()
+    h.furnish_kitchen()
+    h.furnish_upstairs()
+    h.furnish_below()
+}
+
+/// The foyer, the study and the parlour.
+priv fn House.furnish_ground(mut h: House) {
+    let west = v3(-1.0, 0.0, 0.0)
+    let east = v3(1.0, 0.0, 0.0)
+    let north = v3(0.0, 0.0, -1.0)
+    let south = v3(0.0, 0.0, 1.0)
+
     // foyer
     h.mesh.cube(bx(-1.1, 0.0, 2.2, 1.5, 0.012, 8.0), RUG)
     h.table(bx(2.45, 0.0, 7.0, 2.98, 0.84, 8.2))
     let f0 = h.candle(v3(2.72, 0.84, 7.15))
+    h.dead_flowers(v3(2.76, 0.84, 7.95))
+    h.picture(v3(3.0, 1.85, 7.6), west, 0.85, 0.85, P_HOUSE, P_HOUSE)
     // grandfather clock; its face shows the player's own time
     h.block(bx(2.5, 0.0, 4.1, 2.98, 0.6, 4.7), WOOD)
-    h.mesh.cube(bx(2.7, 0.6, 4.16, 2.98, 1.7, 4.64), WOOD)
-    h.mesh.cube(bx(2.56, 0.6, 4.16, 2.72, 1.7, 4.22), WOOD)
-    h.mesh.cube(bx(2.56, 0.6, 4.58, 2.72, 1.7, 4.64), WOOD)
+    h.mesh.cube(bx(2.48, 0.0, 4.08, 2.985, 0.09, 4.72), WOOD)
+    h.mesh.cube(bx(2.485, 0.56, 4.085, 2.985, 0.62, 4.715), WOOD)
+    h.mesh.cube(bx(2.7, 0.62, 4.16, 2.98, 1.7, 4.64), WOOD)
+    h.mesh.cube(bx(2.56, 0.62, 4.16, 2.7, 1.7, 4.22), WOOD)
+    h.mesh.cube(bx(2.56, 0.62, 4.58, 2.7, 1.7, 4.64), WOOD)
     h.solid(bx(2.5, 0.6, 4.1, 2.98, 2.35, 4.7))
     h.mesh.cube(bx(2.52, 1.7, 4.1, 2.98, 2.3, 4.7), WOOD)
-    h.mesh.cube(bx(2.48, 2.3, 4.06, 3.0, 2.36, 4.74), WOOD)
+    h.mesh.mould([2.52, 4.1, 2.98, 4.1, 2.98, 4.7, 2.52, 4.7], 2.3, [0.0, -0.03, -0.012, -0.025, -0.03, 0.0, -0.045, 0.012, -0.05, 0.04, 0.05, 0.06, 0.2, 0.12], WOOD)
+    h.mesh.mould([2.52, 4.1, 2.98, 4.1, 2.98, 4.7, 2.52, 4.7], 1.7, [0.0, 0.0, -0.017, 0.0, -0.017, 0.02, 0.0, 0.035], WOOD)
+    for k in 0u32..3u32 {
+        h.mesh.lathe(v3(2.58, 2.4, 4.16 + k.to_f32() * 0.24), [0.0, -0.06, 0.02, -0.05, 0.012, 0.0, 0.03, 0.03, 0.03, 0.05, 0.012, 0.08, 0.0, 0.13], 12, BRASS)
+    }
+    for k in 0u32..2u32 {
+        let z: f32 = if k == 0 { 4.13 } else { 4.67 }
+        h.mesh.lathe(v3(2.51, 1.74, z), [0.018, 0.0, 0.018, 0.03, 0.012, 0.05, 0.012, 0.44, 0.018, 0.47, 0.018, 0.52], 10, WOOD)
+    }
     h.mesh.rod(v3(2.52, 2.02, 4.4), v3(2.505, 2.02, 4.4), 0.17, 0.17, 24, BRASS)
     h.mesh.quad(v3(2.503, 1.87, 4.25), v3(2.503, 1.87, 4.55), v3(2.503, 2.17, 4.55), v3(2.503, 2.17, 4.25), [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0], CLOCKFACE)
+    // father, over the settle where his patients waited
+    h.stand(2.79, 0.0, 2.35, -PI / 2.0)
+    h.settle(1.5)
+    h.done()
+    h.picture(v3(3.0, 1.85, 2.35), west, 0.75, 0.75, 10.0, 11.0)
     // coat stand with one small coat still on it
-    h.mesh.lathe(v3(-2.6, 0.0, 8.5), [0.18, 0.0, 0.16, 0.03, 0.03, 0.06, 0.025, 1.7, 0.04, 1.75, 0.0, 1.8], 12, WOOD)
-    h.mesh.rod(v3(-2.6, 1.55, 8.5), v3(-2.4, 1.7, 8.4), 0.012, 0.012, 6, WOOD)
-    h.mesh.lathe(v3(-2.42, 0.75, 8.41), [0.17, 0.0, 0.15, 0.3, 0.11, 0.7, 0.05, 0.86, 0.0, 0.9], 10, DRESS)
+    h.mesh.lathe(v3(-2.6, 0.0, 8.5), [0.0, 0.0, 0.18, 0.0, 0.16, 0.03, 0.03, 0.07, 0.025, 0.2, 0.035, 0.24, 0.022, 0.3, 0.022, 1.7, 0.036, 1.74, 0.036, 1.78, 0.0, 1.84], 14, WOOD)
+    for i in 0u32..4u32 {
+        let a = i.to_f32() * PI / 2.0 - 0.46
+        let d = v3(cosf(a), 0.0, sinf(a))
+        let c = v3(-2.6, 0.0, 8.5)
+        h.mesh.rod(c.add(v3(0.0, 1.56, 0.0)), c.add(d.mul(0.17)).add(v3(0.0, 1.62, 0.0)), 0.011, 0.01, 8, WOOD)
+        h.mesh.rod(c.add(d.mul(0.17)).add(v3(0.0, 1.62, 0.0)), c.add(d.mul(0.21)).add(v3(0.0, 1.71, 0.0)), 0.01, 0.013, 8, WOOD)
+    }
+    h.stand(-2.41, 0.72, 8.41, 2.1)
+    h.mesh.oval(v3(0.0, 0.0, 0.0), [0.1, 0.0, 0.085, 0.3, 0.07, 0.62, 0.066, 0.76, 0.045, 0.84, 0.02, 0.88, 0.03, 0.91, 0.0, 0.915], 0.07, 0.0, 16, DRESS)
+    for k in 0u32..2u32 {
+        let s: f32 = if k == 0 { -1.0 } else { 1.0 }
+        h.mesh.rod(v3(s * 0.11, 0.8, 0.0), v3(s * 0.165, 0.42, 0.02), 0.048, 0.042, 12, DRESS)
+        h.mesh.disc(v3(s * 0.165, 0.42, 0.02), v3(0.0, -1.0, 0.0), 0.042, 12, VOID)
+    }
+    h.done()
     h.solid(bx(-2.75, 0.0, 8.35, -2.4, 1.7, 8.65))
-    h.picture(v3(2.99, 1.75, 2.3), v3(-1.0, 0.0, 0.0), 0.75, 0.75, 10.0, 11.0)
-    h.picture(v3(-2.99, 4.75, 3.2), v3(1.0, 0.0, 0.0), 1.1, 1.1, 16.0, 16.0)
-    h.picture(v3(-2.99, 3.4, 5.0), v3(1.0, 0.0, 0.0), 0.7, 0.7, 12.0, 13.0)
-    h.picture(v3(-2.99, 4.95, 1.6), v3(1.0, 0.0, 0.0), 0.62, 0.62, 14.0, 15.0)
+    // the family goes up the stairs with you
+    h.picture(v3(-3.0, 2.42, 5.0), east, 0.58, 0.58, 12.0, 13.0)
+    h.picture(v3(-3.0, 3.145, 4.0), east, 0.58, 0.58, P_UNCLE, P_UNCLE)
+    h.picture(v3(-3.0, 3.87, 3.0), east, 0.58, 0.58, P_AUNT, P_AUNT)
+    h.picture(v3(-3.0, 4.595, 2.0), east, 0.58, 0.58, 14.0, 15.0)
+    h.picture(v3(3.0, 5.05, 4.95), west, 1.2, 1.2, P_SEA, P_SEA)
     h.lamp(f0, v3(1.0, 0.52, 0.2), 5.5, 1.5, true)
 
     // study
     h.mesh.cube(bx(4.2, 0.0, 4.2, 7.2, 0.012, 7.8), RUG)
-    h.block(bx(7.1, 0.0, 4.9, 7.9, 0.78, 5.25), WOOD)
-    h.block(bx(7.1, 0.0, 6.65, 7.9, 0.78, 7.0), WOOD)
+    h.drawers(bx(7.06, 0.0, 4.87, 7.9, 0.78, 5.27), 3, 2)
+    h.drawers(bx(7.06, 0.0, 6.63, 7.9, 0.78, 7.03), 3, 2)
     h.mesh.cube(bx(7.0, 0.78, 4.8, 8.0, 0.82, 7.1), WOOD)
-    h.mesh.cube(bx(7.8, 0.3, 5.25, 7.84, 0.78, 6.65), WOOD)
+    h.mesh.cube(bx(7.04, 0.755, 4.84, 7.96, 0.78, 7.06), WOOD)
+    h.mesh.cube(bx(7.8, 0.3, 5.27, 7.84, 0.755, 6.63), WOOD)
     h.low(bx(7.0, 0.7, 4.8, 8.0, 0.82, 7.1))
     h.telephone(v3(7.45, 0.82, 5.3))
     h.recorder(v3(7.45, 0.82, 6.6))
@@ -230,132 +276,337 @@ pub fn House.furnish(mut h: House) {
     h.bookcase(0, 3.6, 5.6, 3.0, 1.0, 0.0, 2.4)
     h.bookcase(0, 5.8, 7.8, 3.0, 1.0, 0.0, 2.4)
     h.bookcase(1, 7.0, 8.7, 3.2, 1.0, 0.0, 2.4)
-    h.drapes(0, 9.0, 4.8, 6.8, 0.0, 2.75, -1.0)
-    h.drapes(1, 8.2, 5.0, 7.0, 0.95, 2.75, -1.0)
-    h.picture(v3(8.19, 1.75, 4.1), v3(-1.0, 0.0, 0.0), 0.7, 0.7, 12.0, 13.0)
+    h.drapes(0, 9.0, 4.8, 6.8, 0.0, 2.6, -1.0)
+    h.drapes(1, 8.2, 5.0, 7.0, 0.93, 1.67, -1.0)
+    h.picture(v3(8.2, 1.7, 4.05), west, 0.7, 0.7, P_HOUND, P_HOUND)
+    h.picture(v3(3.2, 1.7, 4.45), east, 0.6, 0.6, P_MOTHS, P_MOTHS)
+    h.picture(v3(7.68, 1.7, 9.0), north, 0.55, 0.55, 18.0, 18.0)
+    h.stand(4.35, 0.0, 8.25, 2.5)
+    h.sofa(0.92, 1, LEATHER)
+    h.done()
+    h.stand(5.15, 0.0, 8.5, 0.0)
+    h.side_table(0.26, 0.6)
+    h.done()
+    let _ = h.candle(v3(5.2, 0.6, 8.56))
+    h.mesh.tint = 0.2
+    h.mesh.cube(bx(5.0, 0.6, 8.36, 5.15, 0.635, 8.58), BOOK)
+    h.mesh.tint = 0.0
+    h.stand(7.72, 0.0, 8.45, 0.0)
+    h.globe()
+    h.done()
 
     // parlour
     h.mesh.cube(bx(-8.2, 0.0, 3.6, -4.4, 0.012, 7.6), RUG)
-    h.block(bx(-7.4, 0.0, 2.0, -5.2, 1.25, 2.35), BRICK)
-    h.mesh.cube(bx(-6.75, 0.02, 2.34, -5.85, 0.85, 2.36), VOID)
-    h.mesh.cube(bx(-7.55, 1.25, 2.0, -5.05, 1.32, 2.5), WOOD)
-    h.mesh.cube(bx(-6.9, 0.0, 2.35, -5.7, 0.05, 2.8), STONE)
-    h.block(bx(-6.9, 1.32, 2.0, -5.7, 3.0, 2.2), BRICK)
-    h.picture(v3(-6.3, 2.1, 2.2), v3(0.0, 0.0, 1.0), 1.0, 1.0, 16.0, 16.0)
-    let f2 = h.candle(v3(-7.2, 1.32, 2.25))
+    h.fireplace()
+    h.picture(v3(-6.3, 2.05, 2.35), south, 0.95, 0.95, 16.0, 16.0)
+    let f2 = h.candle(v3(-7.0, 1.3, 2.48))
     h.lamp(f2, v3(1.0, 0.5, 0.18), 6.0, 1.3, true)
+    let _ = h.candle(v3(-5.6, 1.3, 2.48))
+    h.picture(v3(-8.25, 1.75, 2.0), south, 0.62, 0.62, P_WOODS, P_WOODS)
+    h.picture(v3(-4.3, 1.75, 2.0), south, 0.62, 0.62, P_BIRDS, P_BIRDS)
     // upright piano
     h.block(bx(-9.18, 0.0, 6.0, -8.6, 1.25, 7.5), WOOD)
-    h.mesh.cube(bx(-8.6, 0.62, 6.03, -8.3, 0.7, 7.47), WOOD)
+    h.mesh.cube(bx(-9.2, 1.25, 5.97, -8.56, 1.285, 7.53), WOOD)
+    h.mesh.cube(bx(-8.6, 0.6, 6.0, -8.3, 0.7, 7.5), WOOD)
+    h.mesh.cube(bx(-8.6, 0.7, 6.0, -8.32, 0.79, 6.06), WOOD)
+    h.mesh.cube(bx(-8.6, 0.7, 7.44, -8.32, 0.79, 7.5), WOOD)
+    h.stand(-8.6, 0.0, 6.75, PI / 2.0)
+    h.panel(-0.7, 0.8, -0.26, 1.2, 0.0, WOOD)
+    h.panel(-0.24, 0.8, 0.24, 1.2, 0.0, WOOD)
+    h.panel(0.26, 0.8, 0.7, 1.2, 0.0, WOOD)
+    h.panel(-0.7, 0.12, 0.7, 0.56, 0.0, WOOD)
+    // brass arms for candles, a stand for the music, and the piece she never finished
+    for k in 0u32..2u32 {
+        let s: f32 = if k == 0 { -1.0 } else { 1.0 }
+        h.mesh.rod(v3(s * 0.5, 1.02, 0.02), v3(s * 0.5, 1.0, 0.13), 0.008, 0.008, 8, BRASS)
+        let _ = h.candle(v3(s * 0.5, 1.0, 0.13))
+    }
+    h.mesh.cube(bx(-0.2, 0.78, 0.035, 0.2, 0.8, 0.09), WOOD)
+    h.mesh.quad(v3(-0.16, 0.8, 0.075), v3(0.0, 0.8, 0.07), v3(0.0, 1.06, 0.03), v3(-0.16, 1.06, 0.035), [0.0, 0.0, 0.16, 0.0, 0.16, 0.26, 0.0, 0.26], NOTE)
+    h.mesh.quad(v3(0.0, 0.8, 0.07), v3(0.16, 0.8, 0.075), v3(0.16, 1.06, 0.035), v3(0.0, 1.06, 0.03), [0.0, 0.0, 0.16, 0.0, 0.16, 0.26, 0.0, 0.26], NOTE)
+    h.done()
     for i in 0u32..36u32 {
         let z = 6.08 + i.to_f32() * 0.0372
         h.mesh.cube(bx(-8.58, 0.7, z, -8.33, 0.722, z + 0.035), PORCELAIN)
         if i % 7 != 2 && i % 7 != 6 { h.mesh.cube(bx(-8.58, 0.722, z + 0.024, -8.42, 0.735, z + 0.044), IRON) }
     }
     h.low(bx(-8.6, 0.0, 6.0, -8.3, 0.72, 7.5))
-    h.legs(bx(-8.55, 0.0, 6.05, -8.3, 0.62, 7.45), 0.62, 0.03)
+    h.legs(bx(-8.55, 0.0, 6.05, -8.3, 0.6, 7.45), 0.6, 0.03)
+    h.mesh.lathe(v3(-7.9, 0.0, 6.95), [0.0, 0.0, 0.17, 0.0, 0.15, 0.03, 0.03, 0.06, 0.03, 0.4, 0.06, 0.44, 0.17, 0.45, 0.17, 0.48], 18, WOOD)
+    h.mesh.lathe(v3(-7.9, 0.0, 6.95), [0.175, 0.475, 0.185, 0.5, 0.17, 0.53, 0.1, 0.545, 0.0, 0.547], 20, VELVET)
+    h.low(bx(-8.03, 0.0, 6.82, -7.77, 0.53, 7.08))
+    h.picture(v3(-9.2, 1.95, 6.75), east, 0.8, 0.8, 12.0, 13.0)
+    h.picture(v3(-3.2, 1.75, 5.5), west, 0.72, 0.72, P_AUNT, P_AUNT)
     // television, facing the sofa
     h.block(bx(-4.1, 0.0, 3.2, -3.5, 0.5, 4.1), WOOD)
-    h.mesh.cube(bx(-4.05, 0.5, 3.25, -3.5, 1.02, 4.05), WOOD)
-    h.mesh.quad(v3(-4.06, 0.56, 3.32), v3(-4.06, 0.56, 3.85), v3(-4.06, 0.96, 3.85), v3(-4.06, 0.96, 3.32), [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0], SCREEN)
-    h.mesh.rod(v3(-4.07, 0.86, 3.95), v3(-4.05, 0.86, 3.95), 0.025, 0.025, 10, BRASS)
-    h.mesh.rod(v3(-4.07, 0.76, 3.95), v3(-4.05, 0.76, 3.95), 0.025, 0.025, 10, BRASS)
-    h.mesh.rod(v3(-3.8, 1.02, 3.65), v3(-3.6, 1.5, 3.4), 0.004, 0.003, 5, BRASS)
-    h.mesh.rod(v3(-3.8, 1.02, 3.65), v3(-3.65, 1.5, 3.95), 0.004, 0.003, 5, BRASS)
+    h.mesh.cube(bx(-4.13, 0.47, 3.17, -3.48, 0.51, 4.13), WOOD)
+    h.stand(-4.1, 0.0, 3.65, -PI / 2.0)
+    h.panel(-0.43, 0.05, -0.005, 0.45, 0.0, WOOD)
+    h.panel(0.005, 0.05, 0.43, 0.45, 0.0, WOOD)
+    h.knob(-0.04, 0.27, 0.02)
+    h.knob(0.04, 0.27, 0.02)
+    h.done()
+    h.mesh.cube(bx(-4.05, 0.51, 3.25, -3.5, 1.02, 4.05), WOOD)
+    h.mesh.cube(bx(-4.07, 1.02, 3.23, -3.49, 1.035, 4.07), WOOD)
+    h.mesh.quad(v3(-4.052, 0.56, 3.32), v3(-4.052, 0.56, 3.85), v3(-4.052, 0.96, 3.85), v3(-4.052, 0.96, 3.32), [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0], SCREEN)
+    h.mesh.frame(v3(-4.05, 0.76, 3.585), v3(0.0, 0.0, 1.0), v3(0.0, 1.0, 0.0), west, 0.265, 0.2, [0.0, 0.002, 0.004, 0.014, 0.022, 0.016, 0.03, 0.0], IRON)
+    h.pull(v3(-4.05, 0.86, 3.95), west)
+    h.pull(v3(-4.05, 0.76, 3.95), west)
+    for i in 0u32..6u32 { h.mesh.cube(bx(-4.056, 0.57 + i.to_f32() * 0.02, 3.9, -4.05, 0.58 + i.to_f32() * 0.02, 4.0), VOID) }
+    h.mesh.lathe(v3(-3.8, 1.03, 3.65), [0.0, 0.0, 0.05, 0.0, 0.045, 0.02, 0.015, 0.035, 0.0, 0.035], 12, IRON)
+    h.mesh.rod(v3(-3.8, 1.05, 3.65), v3(-3.6, 1.5, 3.4), 0.004, 0.003, 5, BRASS)
+    h.mesh.rod(v3(-3.8, 1.05, 3.65), v3(-3.65, 1.5, 3.95), 0.004, 0.003, 5, BRASS)
     h.low(bx(-4.05, 0.5, 3.25, -3.5, 1.02, 4.05))
     h.lamp(v3(-4.4, 0.8, 3.6), v3(0.55, 0.72, 1.0), 6.5, 0.0, false)
-    // sofa
-    h.mesh.cube(bx(-7.9, 0.1, 4.3, -7.1, 0.42, 6.1), VELVET)
-    h.mesh.cube(bx(-7.95, 0.1, 4.2, -7.75, 0.95, 6.2), VELVET)
-    h.mesh.cube(bx(-7.9, 0.1, 4.15, -7.1, 0.62, 4.35), VELVET)
-    h.mesh.cube(bx(-7.9, 0.1, 6.05, -7.1, 0.62, 6.25), VELVET)
-    h.low(bx(-7.95, 0.0, 4.15, -7.1, 0.9, 6.25))
-    h.drapes(0, 9.0, -7.7, -4.9, 0.0, 2.8, -1.0)
-    h.drapes(1, -9.2, 3.4, 5.4, 0.0, 2.8, 1.0)
+    h.stand(-7.5, 0.0, 5.15, PI / 2.0)
+    h.sofa(2.05, 3, RED)
+    h.done()
+    h.stand(-8.3, 0.0, 3.05, 0.75)
+    h.sofa(0.92, 1, GREEN)
+    h.done()
+    h.stand(-7.45, 0.0, 3.7, 0.0)
+    h.side_table(0.24, 0.58)
+    h.done()
+    let _ = h.oil_lamp(v3(-7.45, 0.58, 3.7))
+    // somebody's tea
+    h.table(bx(-6.7, 0.0, 4.75, -6.25, 0.42, 5.6))
+    h.mesh.lathe(v3(-6.5, 0.42, 5.02), [0.0, 0.0, 0.04, 0.0, 0.075, 0.012, 0.075, 0.016, 0.03, 0.006, 0.0, 0.006], 18, PORCELAIN)
+    h.mesh.lathe(v3(-6.5, 0.427, 5.02), [0.0, 0.0, 0.022, 0.0, 0.035, 0.03, 0.04, 0.06, 0.036, 0.06, 0.03, 0.04, 0.0, 0.04], 16, PORCELAIN)
+    h.mesh.tint = 0.5
+    h.mesh.cube(bx(-6.58, 0.42, 5.28, -6.38, 0.45, 5.44), BOOK)
+    h.mesh.tint = 0.0
+    h.drapes(0, 9.0, -7.7, -4.9, 0.0, 2.6, -1.0)
+    h.drapes(1, -9.2, 3.4, 5.4, 0.0, 2.6, 1.0)
+}
 
-    // kitchen
+/// A papered chimney breast with a carved surround. Nothing has been lit in it for years.
+priv fn House.fireplace(mut h: House) {
+    h.mesh.cube(bx(-7.2, 0.0, 1.99, -6.65, 3.1, 2.35), PAPER)
+    h.mesh.cube(bx(-5.95, 0.0, 1.99, -5.4, 3.1, 2.35), PAPER)
+    h.mesh.cube6(bx(-6.65, 0.85, 1.99, -5.95, 3.1, 2.35), [PAPER, PAPER, VOID, PAPER, PAPER, PAPER])
+    h.solid(bx(-7.2, 0.0, 2.0, -5.4, 3.1, 2.35))
+    // the firebox
+    h.mesh.cube(bx(-6.65, 0.0, 2.0, -6.61, 0.85, 2.345), BRICK)
+    h.mesh.cube(bx(-5.99, 0.0, 2.0, -5.95, 0.85, 2.345), BRICK)
+    h.mesh.cube(bx(-6.61, 0.0, 2.0, -5.99, 0.85, 2.04), BRICK)
+    h.mesh.cube(bx(-6.61, 0.0, 2.04, -5.99, 0.045, 2.35), STONE)
+    h.mesh.cube(bx(-7.1, 0.0, 2.35, -5.5, 0.05, 2.85), STONE)
+    // tiles, then wood
+    h.mesh.cube(bx(-6.8, 0.05, 2.35, -6.65, 1.0, 2.372), TILES)
+    h.mesh.cube(bx(-5.95, 0.05, 2.35, -5.8, 1.0, 2.372), TILES)
+    h.mesh.cube(bx(-6.65, 0.85, 2.35, -5.95, 1.0, 2.372), TILES)
+    for k in 0u32..2u32 {
+        let x: f32 = if k == 0 { -7.02 } else { -5.8 }
+        h.mesh.cube(bx(x, 0.05, 2.35, x + 0.22, 1.0, 2.42), WOOD)
+        h.mesh.cube(bx(x - 0.015, 0.05, 2.35, x + 0.235, 0.2, 2.44), WOOD)
+        h.mesh.cube(bx(x - 0.015, 0.94, 2.35, x + 0.235, 1.0, 2.44), WOOD)
+        for i in 0u32..3u32 { h.mesh.rod(v3(x + 0.05 + i.to_f32() * 0.06, 0.2, 2.42), v3(x + 0.05 + i.to_f32() * 0.06, 0.94, 2.42), 0.017, 0.017, 10, WOOD) }
+    }
+    h.mesh.cube(bx(-7.03, 1.0, 2.35, -5.57, 1.22, 2.43), WOOD)
+    h.stand(-6.3, 0.0, 2.43, 0.0)
+    h.panel(-0.68, 1.03, -0.3, 1.19, 0.0, WOOD)
+    h.panel(-0.28, 1.03, 0.28, 1.19, 0.0, WOOD)
+    h.panel(0.3, 1.03, 0.68, 1.19, 0.0, WOOD)
+    h.done()
+    h.mesh.cube(bx(-7.08, 1.22, 2.35, -5.52, 1.26, 2.52), WOOD)
+    h.mesh.cube(bx(-7.15, 1.26, 2.35, -5.45, 1.3, 2.6), WOOD)
+    // a basket of iron, and what's left of a log
+    for i in 0u32..4u32 { h.mesh.rod(v3(-6.55, 0.1 + i.to_f32() * 0.07, 2.32), v3(-6.05, 0.1 + i.to_f32() * 0.07, 2.32), 0.009, 0.009, 8, IRON) }
+    for k in 0u32..2u32 {
+        let x: f32 = if k == 0 { -6.55 } else { -6.05 }
+        h.mesh.rod(v3(x, 0.045, 2.32), v3(x, 0.4, 2.32), 0.014, 0.014, 8, IRON)
+        h.mesh.lathe(v3(x, 0.4, 2.32), [0.014, 0.0, 0.024, 0.02, 0.0, 0.045], 10, BRASS)
+        h.mesh.rod(v3(x, 0.1, 2.32), v3(x, 0.1, 2.05), 0.009, 0.009, 8, IRON)
+    }
+    h.mesh.rod(v3(-6.52, 0.16, 2.2), v3(-6.1, 0.17, 2.25), 0.05, 0.045, 12, IRON)
+    h.mesh.rod(v3(-6.45, 0.24, 2.26), v3(-6.14, 0.25, 2.14), 0.04, 0.035, 12, IRON)
+    // poker, shovel
+    for k in 0u32..2u32 {
+        let x = -5.35 + k.to_f32() * 0.09
+        h.mesh.rod(v3(x, 0.03, 2.3), v3(x, 0.72, 2.12), 0.006, 0.006, 8, IRON)
+        h.mesh.lathe(v3(x, 0.72, 2.12), [0.008, 0.0, 0.016, 0.02, 0.012, 0.05, 0.0, 0.07], 10, BRASS)
+    }
+}
+
+priv fn House.furnish_kitchen(mut h: House) {
     h.table(bx(-1.5, 0.0, -4.1, 0.5, 0.78, -3.1))
-    h.block(bx(-2.95, 0.0, -5.9, -2.35, 0.9, -2.2), WOOD)
-    h.mesh.cube(bx(-2.98, 0.9, -5.95, -2.3, 0.94, -2.15), STONE)
-    h.block(bx(-2.2, 0.0, -6.15, 0.9, 0.9, -5.6), WOOD)
-    h.mesh.cube(bx(-2.3, 0.9, -6.18, 0.95, 0.94, -5.55), STONE)
-    h.block(bx(1.2, 0.0, -6.15, 2.2, 0.95, -5.5), IRON)
-    h.mesh.rod(v3(1.7, 0.95, -6.0), v3(1.7, 3.1, -6.0), 0.07, 0.07, 14, IRON)
-    h.mesh.rod(v3(1.45, 0.95, -5.75), v3(1.45, 0.96, -5.75), 0.1, 0.1, 16, IRON)
-    h.mesh.lathe(v3(1.95, 0.95, -5.8), [0.0, 0.0, 0.11, 0.0, 0.12, 0.14, 0.115, 0.14, 0.105, 0.01], 16, IRON)
-    h.mesh.rod(v3(-1.9, 2.3, -4.6), v3(1.0, 2.3, -4.6), 0.012, 0.012, 6, IRON)
-    for i in 0u32..6u32 {
-        let x = -1.7 + i.to_f32() * 0.5
-        let r = 0.07 + h.rng.next() * 0.06
-        h.mesh.rod(v3(x, 2.3, -4.6), v3(x, 2.0, -4.6), 0.006, 0.006, 5, IRON)
-        h.mesh.lathe(v3(x, 1.85, -4.6), [0.0, 0.0, r, 0.0, r * 1.05, 0.11, r, 0.11, r * 0.94, 0.01], 14, BRASS)
+    h.stand(-2.68, 0.0, -4.05, PI / 2.0)
+    h.cupboards(3.1, 6)
+    h.done()
+    // the corner, then the sink under the window
+    h.mesh.cube(bx(-2.97, 0.0, -6.17, -2.4, 0.9, -5.6), WOOD)
+    h.mesh.cube(bx(-2.97, 0.9, -6.17, -2.37, 0.94, -5.62), STONE)
+    h.low(bx(-2.97, 0.0, -6.17, -2.37, 0.94, -5.6))
+    h.stand(-1.72, 0.0, -5.88, 0.0)
+    h.cupboards(1.25, 2)
+    h.done()
+    h.stand(-0.62, 0.0, -5.89, 0.0)
+    h.sink()
+    h.done()
+    h.stand(0.36, 0.0, -5.88, 0.0)
+    h.cupboards(1.05, 2)
+    h.done()
+    h.stand(1.72, 0.0, -5.83, 0.0)
+    h.range_cooker()
+    h.done()
+    h.mesh.rod(v3(1.72, 1.34, -6.05), v3(1.72, 3.12, -6.05), 0.075, 0.075, 16, IRON)
+    h.mesh.lathe(v3(1.72, 2.0, -6.05), [0.075, 0.0, 0.09, 0.0, 0.09, 0.05, 0.075, 0.05], 16, IRON)
+    // pans on a rail over the table's far side
+    h.mesh.rod(v3(-1.9, 2.42, -4.6), v3(1.0, 2.42, -4.6), 0.013, 0.013, 8, IRON)
+    h.mesh.rod(v3(-1.7, 2.42, -4.6), v3(-1.7, 3.1, -4.6), 0.008, 0.008, 6, IRON)
+    h.mesh.rod(v3(0.8, 2.42, -4.6), v3(0.8, 3.1, -4.6), 0.008, 0.008, 6, IRON)
+    for i in 0u32..6u32 { h.pan(-1.45 + i.to_f32() * 0.42, 2.42, -4.6, 0.145 - absf(i.to_f32() - 2.0) * 0.016) }
+    for i in 0u32..8u32 {
+        let z = -5.4 + i.to_f32() * 0.33
+        let r = 0.045 + h.rng.next() * 0.02
+        if i != 5 { h.mesh.lathe(v3(-2.8, 0.94, z), [0.0, 0.0, r, 0.0, r, 0.14, r * 0.7, 0.17, r * 0.78, 0.175, r * 0.78, 0.2, 0.0, 0.202], 14, JAR) }
     }
-    for i in 0u32..9u32 {
-        let z = -5.7 + i.to_f32() * 0.38
-        let r = 0.04 + h.rng.next() * 0.025
-        h.mesh.lathe(v3(-2.72, 0.94, z), [0.0, 0.0, r, 0.0, r, 0.14, r * 0.7, 0.17, r * 0.75, 0.19, 0.0, 0.19], 12, JAR)
+    // two shelves above them
+    h.stand(-3.0, 0.0, -4.05, PI / 2.0)
+    h.wall_shelf(2.3, 1.72)
+    h.wall_shelf(2.3, 2.08)
+    for i in 0u32..11u32 {
+        let x = -1.05 + i.to_f32() * 0.21
+        let r = 0.04 + h.rng.next() * 0.03
+        if h.rng.chance(0.8) { h.mesh.lathe(v3(x, 1.745, 0.11), [0.0, 0.0, r, 0.0, r, 0.13, r * 0.7, 0.16, r * 0.75, 0.18, 0.0, 0.182], 14, if i % 3 == 0 { PORCELAIN } else { JAR }) }
+        if h.rng.chance(0.75) { h.plate(x, 2.105, 0.06, 0.085 + h.rng.next() * 0.02) }
     }
-    let f4 = h.candle(v3(-0.5, 0.78, -3.6))
+    h.done()
+    h.stand(-2.75, 0.0, -1.35, PI / 2.0)
+    h.larder(1.05, 2.1)
+    h.done()
+    h.stand(2.78, 0.0, -1.55, -PI / 2.0)
+    h.dresser(1.55)
+    h.done()
+    // a loaf nobody cut, a bowl, a knife somebody moved
+    h.mesh.tint = LEATHER
+    h.mesh.pillow(bx(-1.12, 0.785, -3.72, -0.82, 0.89, -3.55), 0.05, 0.015, VELVET)
+    h.mesh.tint = 0.0
+    h.mesh.cube(bx(-1.2, 0.78, -3.79, -0.72, 0.79, -3.48), BOARDS)
+    h.mesh.rod(v3(-0.68, 0.788, -3.66), v3(-0.58, 0.788, -3.61), 0.009, 0.008, 8, WOOD)
+    h.mesh.cube(bx(0.02, 0.78, -3.85, 0.021, 0.781, -3.849), IRON)
+    h.mesh.lathe(v3(0.1, 0.78, -3.5), [0.0, 0.0, 0.05, 0.0, 0.055, 0.015, 0.11, 0.06, 0.12, 0.085, 0.112, 0.085, 0.09, 0.05, 0.0, 0.02], 22, PORCELAIN)
+    let f4 = h.candle(v3(-0.4, 0.78, -3.6))
     h.lamp(f4, v3(1.0, 0.5, 0.18), 5.5, 1.2, true)
     // the cellar door was boarded over once. The boards are on the floor now.
-    h.mesh.cube(bx(2.2, 0.0, -3.3, 2.36, 0.03, -1.9), BOARDS)
-    h.mesh.cube(bx(2.45, 0.0, -3.4, 2.62, 0.03, -2.2), BOARDS)
-    h.mesh.cube(bx(2.3, 0.03, -2.9, 2.95, 0.06, -2.74), BOARDS)
+    h.mesh.cube(bx(2.2, 0.0, -3.5, 2.36, 0.03, -2.5), BOARDS)
+    h.mesh.cube(bx(2.5, 0.0, -3.5, 2.67, 0.03, -2.45), BOARDS)
+    h.mesh.cube(bx(2.12, 0.03, -3.05, 2.8, 0.06, -2.89), BOARDS)
+}
 
-    // upstairs corridor
+priv fn House.furnish_upstairs(mut h: House) {
+    let west = v3(-1.0, 0.0, 0.0)
+    let east = v3(1.0, 0.0, 0.0)
+    let north = v3(0.0, 0.0, -1.0)
+    let south = v3(0.0, 0.0, 1.0)
+
+    // corridor: everything hangs at one height, evenly between the doors and the candles
     h.mesh.cube(bx(-9.0, UP, -0.65, 8.0, UP + 0.012, 0.35), RUG)
-    let c0 = h.sconce(v3(-6.9, 5.1, -1.2), v3(0.0, 0.0, 1.0))
+    let c0 = h.sconce(v3(-6.9, 5.1, -1.2), south)
     h.lamp(c0, v3(1.0, 0.5, 0.18), 5.5, 1.3, true)
-    let c1 = h.sconce(v3(1.6, 5.1, -1.2), v3(0.0, 0.0, 1.0))
+    let c1 = h.sconce(v3(1.6, 5.1, -1.2), south)
     h.lamp(c1, v3(1.0, 0.5, 0.18), 5.5, 1.3, true)
-    let c2 = h.sconce(v3(6.6, 5.1, -1.2), v3(0.0, 0.0, 1.0))
+    let c2 = h.sconce(v3(6.6, 5.1, -1.2), south)
     h.lamp(c2, v3(1.0, 0.5, 0.18), 5.5, 1.3, true)
-    h.picture(v3(-1.3, 5.05, -1.19), v3(0.0, 0.0, 1.0), 0.72, 0.72, 10.0, 11.0)
-    h.picture(v3(-4.6, 5.05, -1.19), v3(0.0, 0.0, 1.0), 0.72, 0.72, 12.0, 13.0)
-    h.picture(v3(4.2, 5.05, -1.19), v3(0.0, 0.0, 1.0), 0.72, 0.72, 14.0, 15.0)
-    h.picture(v3(-8.0, 5.05, 0.79), v3(0.0, 0.0, -1.0), 0.6, 0.6, 18.0, 18.0)
+    let hang: f32 = UP + 1.65
+    h.picture(v3(-8.1, hang, -1.2), south, 0.66, 0.66, P_WOODS, P_WOODS)
+    h.picture(v3(-5.4, hang, -1.2), south, 0.66, 0.66, 12.0, 13.0)
+    h.picture(v3(-3.6, hang, -1.2), south, 0.66, 0.66, P_AUNT, P_AUNT)
+    h.picture(v3(-1.8, hang, -1.2), south, 0.66, 0.66, 10.0, 11.0)
+    h.picture(v3(3.2, hang, -1.2), south, 0.66, 0.66, 14.0, 15.0)
+    h.picture(v3(4.9, hang, -1.2), south, 0.66, 0.66, P_UNCLE, P_UNCLE)
+    h.picture(v3(-8.0, hang, 0.8), north, 0.6, 0.6, 18.0, 18.0)
+    h.picture(v3(-4.4, hang, 0.8), north, 0.6, 0.6, P_BIRDS, P_BIRDS)
+    h.picture(v3(4.05, hang, 0.8), north, 0.6, 0.6, P_HOUSE, P_HOUSE)
+    h.picture(v3(7.2, hang, 0.8), north, 0.6, 0.6, P_MOTHS, P_MOTHS)
     h.chest(bx(-9.18, UP, -0.95, -8.75, UP + 0.8, 0.4), 3, 3)
+    h.dead_flowers(v3(-9.0, UP + 0.83, -0.27))
+    for k in 0u32..2u32 {
+        // narrow tables, tight to the wall
+        let x: f32 = if k == 0 { -3.6 } else { 4.05 }
+        h.table(bx(x - 0.42, UP, -1.17, x + 0.42, UP + 0.76, -0.9))
+        if k == 0 { h.dead_flowers(v3(x + 0.12, UP + 0.76, -1.03)) } else { let _ = h.candle(v3(x - 0.2, UP + 0.76, -1.03)) }
+    }
 
     // parents' room
     h.mesh.cube(bx(-7.6, UP, 2.2, -4.0, UP + 0.012, 5.6), RUG)
-    h.bed(bx(-5.0, UP, 4.4, -3.25, UP + 0.6, 6.5), false)
-    h.chest(bx(-5.4, UP, 6.5, -5.05, UP + 0.62, 6.98), 2, 0)
+    h.stand(-4.125, UP, 5.43, PI)
+    h.bedstead(1.72, 2.12, false, BLANKET, 0)
+    h.done()
+    h.chest(bx(-5.4, UP, 6.5, -5.08, UP + 0.62, 6.98), 2, 0)
     let f8 = h.candle(v3(-5.25, UP + 0.65, 6.78))
     h.recorder(v3(-4.9, UP + 0.63, 6.75))
     h.block(bx(-5.05, UP, 6.58, -4.72, UP + 0.63, 6.98), WOOD)
     h.lamp(f8, v3(1.0, 0.5, 0.18), 5.5, 1.2, true)
+    // her dressing table. The glass went black the week the boy did.
     h.table(bx(-9.18, UP, 1.7, -8.7, UP + 0.76, 3.0))
     h.mesh.cube(bx(-9.05, UP + 0.763, 2.25, -8.85, UP + 0.767, 2.5), NOTE)
+    h.stand(-9.2, UP, 2.35, PI / 2.0)
+    h.black_mirror(1.42, 0.62, 0.86)
+    h.done()
+    let _ = h.candle(v3(-8.95, UP + 0.76, 1.85))
+    h.mesh.lathe(v3(-8.92, UP + 0.76, 2.78), [0.0, 0.0, 0.03, 0.0, 0.035, 0.03, 0.02, 0.07, 0.01, 0.08, 0.018, 0.1, 0.0, 0.115], 14, JAR)
+    h.mesh.lathe(v3(-9.03, UP + 0.76, 2.72), [0.0, 0.0, 0.045, 0.0, 0.05, 0.03, 0.05, 0.05, 0.02, 0.06, 0.012, 0.075, 0.0, 0.08], 14, PORCELAIN)
+    h.mesh.lathe(v3(-8.38, UP, 2.35), [0.0, 0.0, 0.15, 0.0, 0.14, 0.03, 0.03, 0.06, 0.035, 0.36, 0.17, 0.4, 0.17, 0.43], 18, WOOD)
+    h.mesh.tint = BLUE
+    h.mesh.lathe(v3(-8.38, UP, 2.35), [0.175, 0.425, 0.185, 0.45, 0.17, 0.48, 0.1, 0.495, 0.0, 0.497], 20, VELVET)
+    h.mesh.tint = 0.0
+    h.low(bx(-8.5, UP, 2.23, -8.26, UP + 0.48, 2.47))
     h.wardrobe(bx(-9.18, UP, 5.4, -8.5, UP + 2.15, 7.0), 3)
-    h.drapes(0, 7.0, -7.7, -5.4, UP, 2.55, -1.0)
-    h.picture(v3(-4.7, 5.0, 1.0), v3(0.0, 0.0, 1.0), 0.6, 0.6, 14.0, 15.0)
+    h.drapes(0, 7.0, -7.7, -5.4, UP, 2.36, -1.0)
+    h.picture(v3(-4.45, UP + 1.65, 1.0), south, 0.7, 0.7, 14.0, 15.0)
+    h.picture(v3(-8.0, UP + 1.65, 1.0), south, 0.7, 0.7, 16.0, 16.0)
+    h.picture(v3(-3.2, UP + 1.78, 5.43), west, 0.7, 0.7, P_SEA, P_SEA)
+    h.chest(bx(-3.72, UP, 1.9, -3.23, UP + 0.95, 3.2), 4, 2)
+    h.dead_flowers(v3(-3.45, UP + 0.98, 2.9))
 
     // bathroom
-    h.mesh.cube(bx(2.1, UP + 0.72, -4.4, 2.49, UP + 0.84, -3.6), PORCELAIN)
-    h.mesh.cube(bx(2.13, UP + 0.842, -4.33, 2.4, UP + 0.844, -3.67), IRON)
-    h.mesh.lathe(v3(2.3, UP, -4.0), [0.12, 0.0, 0.07, 0.1, 0.06, 0.6, 0.12, 0.72], 14, PORCELAIN)
-    h.mesh.rod(v3(2.46, UP + 0.84, -4.0), v3(2.46, UP + 1.0, -4.0), 0.012, 0.012, 8, BRASS)
-    h.mesh.rod(v3(2.46, UP + 1.0, -4.0), v3(2.33, UP + 0.98, -4.0), 0.012, 0.01, 8, BRASS)
+    h.mesh.oval(v3(2.28, UP, -4.0), [0.0, 0.68, 0.05, 0.7, 0.13, 0.76, 0.16, 0.83, 0.165, 0.845, 0.15, 0.85, 0.12, 0.838, 0.09, 0.8, 0.0, 0.79], 0.03, 0.22, 24, PORCELAIN)
+    h.mesh.cube(bx(2.4, UP + 0.72, -4.38, 2.488, UP + 0.96, -3.62), PORCELAIN)
+    h.mesh.disc(v3(2.28, UP + 0.793, -4.0), v3(0.0, 1.0, 0.0), 0.022, 12, IRON)
+    h.mesh.lathe(v3(2.32, UP, -4.0), [0.0, 0.0, 0.13, 0.0, 0.12, 0.04, 0.07, 0.1, 0.06, 0.55, 0.12, 0.74], 18, PORCELAIN)
+    for k in 0u32..2u32 {
+        let z: f32 = if k == 0 { -4.16 } else { -3.84 }
+        h.mesh.rod(v3(2.43, UP + 0.9, z), v3(2.31, UP + 0.9, z), 0.013, 0.012, 10, BRASS)
+        h.mesh.rod(v3(2.31, UP + 0.905, z), v3(2.3, UP + 0.865, z), 0.013, 0.011, 10, BRASS)
+        h.mesh.lathe(v3(2.38, UP + 0.91, z), [0.009, 0.0, 0.009, 0.025, 0.024, 0.03, 0.024, 0.04, 0.0, 0.046], 10, PORCELAIN)
+    }
     h.low(bx(2.1, UP, -4.4, 2.5, UP + 0.84, -3.6))
-    h.mesh.cube(bx(2.46, UP + 1.1, -4.42, 2.5, UP + 2.02, -4.36), BRASS)
-    h.mesh.cube(bx(2.46, UP + 1.1, -3.64, 2.5, UP + 2.02, -3.58), BRASS)
-    h.mesh.cube(bx(2.46, UP + 1.96, -4.42, 2.5, UP + 2.02, -3.58), BRASS)
-    h.mesh.cube(bx(2.46, UP + 1.1, -4.42, 2.5, UP + 1.16, -3.58), BRASS)
-    // claw-foot tub, with the water still in it
-    h.mesh.cube(bx(-1.95, UP + 0.12, -5.9, -1.2, UP + 0.2, -4.2), PORCELAIN)
-    h.mesh.cube(bx(-1.98, UP + 0.2, -5.95, -1.9, UP + 0.62, -4.15), PORCELAIN)
-    h.mesh.cube(bx(-1.25, UP + 0.2, -5.95, -1.17, UP + 0.62, -4.15), PORCELAIN)
-    h.mesh.cube(bx(-1.98, UP + 0.2, -5.95, -1.17, UP + 0.62, -5.87), PORCELAIN)
-    h.mesh.cube(bx(-1.98, UP + 0.2, -4.23, -1.17, UP + 0.62, -4.15), PORCELAIN)
-    h.mesh.cube(bx(-1.9, UP + 0.4, -5.87, -1.25, UP + 0.46, -4.23), VOID)
-    h.low(bx(-1.98, UP, -5.95, -1.17, UP + 0.62, -4.15))
-    let f9 = h.candle(v3(2.4, UP + 0.84, -4.36))
+    h.mesh.frame(v3(2.5, UP + 1.56, -4.0), v3(0.0, 0.0, 1.0), v3(0.0, 1.0, 0.0), west, 0.36, 0.4, [0.0, 0.022, 0.0, 0.034, 0.012, 0.04, 0.03, 0.032, 0.05, 0.046, 0.064, 0.042, 0.07, 0.0], GILT)
+    let f9 = h.candle(v3(2.45, UP + 0.96, -4.3))
     h.lamp(f9, v3(1.0, 0.55, 0.25), 5.0, 1.1, true)
-    h.mesh.cube(bx(-0.4, UP, -4.4, 1.0, UP + 0.01, -3.5), CLOTH)
+    h.stand(-1.5, UP, -5.05, 0.0)
+    h.bath()
+    h.done()
+    // half a curtain
+    h.mesh.rod(v3(-1.06, UP + 2.1, -6.19), v3(-1.06, UP + 2.1, -4.15), 0.012, 0.012, 10, BRASS)
+    h.mesh.rod(v3(-1.06, UP + 2.1, -4.15), v3(-1.99, UP + 2.1, -4.15), 0.012, 0.012, 10, BRASS)
+    h.mesh.drape(v3(-1.06, UP + 0.28, -6.12), v3(0.0, 0.0, 0.8), 1.81, 6.0, 0.04, CLOTH)
+    h.stand(-1.57, UP, -2.55, PI / 2.0)
+    h.toilet()
+    h.done()
+    h.stand(1.55, UP, -6.09, 0.0)
+    h.radiator(0.9, 0.78)
+    h.done()
+    h.stand(2.5, UP, -2.55, -PI / 2.0)
+    h.towel()
+    h.done()
+    h.mesh.pillow(bx(-0.9, UP - 0.01, -5.5, -0.3, UP + 0.02, -4.55), 0.014, 0.004, CLOTH)
+    h.stand(0.2, UP, -5.75, 0.3)
+    h.mesh.lathe(v3(0.0, 0.42, 0.0), [0.0, 0.0, 0.15, 0.0, 0.16, 0.012, 0.155, 0.03, 0.0, 0.03], 20, WOOD)
+    for i in 0u32..3u32 {
+        let a = i.to_f32() / 3.0 * TAU
+        h.mesh.rod(v3(cosf(a) * 0.09, 0.42, sinf(a) * 0.09), v3(cosf(a) * 0.16, 0.0, sinf(a) * 0.16), 0.016, 0.012, 8, WOOD)
+    }
+    h.mesh.pillow(bx(-0.12, 0.45, -0.09, 0.12, 0.51, 0.1), 0.025, 0.006, CLOTH)
+    h.bulk(bx(-0.12, 0.0, -0.12, 0.12, 0.45, 0.12), false)
+    h.done()
 
     // Nora's room
     h.mesh.cube(bx(4.6, UP, 2.4, 7.0, UP + 0.012, 4.6), RUG)
-    h.bed(bx(7.0, UP, 4.0, 8.1, UP + 0.6, 5.9), false)
+    h.stand(7.58, UP, 4.95, PI)
+    h.bedstead(1.02, 1.9, true, QUILT, 1)
+    h.done()
     h.chest(bx(7.65, UP, 1.15, 8.18, UP + 0.86, 2.3), 3, 2)
     // music box
     h.mesh.cube(bx(7.8, UP + 0.89, 1.59, 7.97, UP + 0.97, 1.81), WOOD)
@@ -365,31 +616,79 @@ pub fn House.furnish(mut h: House) {
     h.wardrobe(bx(3.22, UP, 1.15, 3.9, UP + 2.1, 2.75), 3)
     h.table(bx(3.25, UP, 4.1, 3.8, UP + 0.56, 5.0))
     h.recorder(v3(3.5, UP + 0.56, 4.55))
-    h.picture(v3(3.21, 4.95, 3.4), v3(1.0, 0.0, 0.0), 0.55, 0.55, 17.0, 17.0)
-    // doll's house: this one, with the front off
-    let dh = v3(5.6, UP, 5.55)
-    h.mesh.cube(bx(dh.x - 0.5, UP, 5.4, dh.x + 0.5, UP + 0.04, 5.95), WOOD)
-    h.mesh.cube(bx(dh.x - 0.45, UP + 0.04, 5.9, dh.x + 0.45, UP + 0.8, 5.93), PAPER)
+    // her drawings, over the table where she did them
+    h.pinned(AT_DRAWING, east, 0.44, 0.03, 17.0)
+    h.pinned(v3(3.2, UP + 1.22, 4.02), east, 0.36, -0.07, D_TALL)
+    h.pinned(v3(3.2, UP + 1.36, 5.08), east, 0.36, 0.06, D_STAIRS)
+    for i in 0u32..5u32 {
+        // crayons
+        let a = h.rng.next() * 3.0
+        let c = v3(3.6 + h.rng.range(-0.06, 0.1), UP + 0.566, 4.2 + h.rng.range(0.0, 0.16))
+        h.mesh.tint = h.rng.next()
+        h.mesh.rod(c, c.add(v3(cosf(a) * 0.06, 0.0, sinf(a) * 0.06)), 0.005, 0.005, 6, if i % 2 == 0 { VELVET } else { VOID })
+    }
+    h.mesh.tint = 0.0
+    h.stand(4.35, UP, 5.35, 2.3)
+    h.rocking_horse()
+    h.done()
+    // the shelf her dolls watch from
+    h.stand(4.42, UP, 1.0, 0.0)
+    h.wall_shelf(0.9, 1.4)
+    h.doll(-0.3, 1.425, 0.1, 1.0)
+    h.doll(0.02, 1.425, 0.1, 0.9)
+    h.doll(0.32, 1.425, 0.1, 1.05)
+    h.done()
+    // alphabet blocks, spelling nothing
+    for i in 0u32..6u32 {
+        let was = h.mesh.turn(M4.at(v3(6.75 + (i % 3).to_f32() * 0.11 + h.rng.range(-0.02, 0.02), if i < 5 { UP + 0.012 } else { UP + 0.082 }, 3.55 + (i / 3).to_f32() * 0.14)).mul(M4.rot_y(h.rng.next() * 1.4)))
+        h.mesh.tint = h.rng.next()
+        h.mesh.cube(bx(-0.035, 0.0, -0.035, 0.035, 0.07, 0.035), BOOK)
+        h.mesh.back(was)
+    }
+    h.mesh.tint = 0.0
+    h.dolls_house()
+    h.drapes(0, 6.0, 4.8, 6.8, UP, 2.36, -1.0)
+}
+
+/// This house, with the front off.
+priv fn House.dolls_house(mut h: House) {
+    let x0: f32 = 5.1
+    let x1: f32 = 6.1
+    h.mesh.cube(bx(x0, UP, 5.4, x1, UP + 0.04, 5.95), WOOD)
+    h.mesh.cube(bx(x0 + 0.05, UP + 0.04, 5.9, x1 - 0.05, UP + 0.8, 5.93), PAPER)
     for i in 0u32..4u32 {
-        let x = dh.x - 0.45 + i.to_f32() * 0.293
+        let x = x0 + 0.05 + i.to_f32() * 0.293
         h.mesh.cube(bx(x, UP + 0.04, 5.45, x + 0.02, UP + 0.8, 5.9), PAPER)
     }
-    h.mesh.cube(bx(dh.x - 0.448, UP + 0.4, 5.453, dh.x + 0.447, UP + 0.42, 5.9), BOARDS)
-    h.mesh.cube(bx(dh.x - 0.5, UP + 0.8, 5.42, dh.x + 0.5, UP + 0.83, 5.95), WOOD)
-    h.mesh.quad(v3(dh.x - 0.52, UP + 0.83, 5.4), v3(dh.x + 0.52, UP + 0.83, 5.4), v3(dh.x + 0.3, UP + 1.1, 5.68), v3(dh.x - 0.3, UP + 1.1, 5.68), [0.0, 0.0, 1.0, 0.0, 0.8, 0.4, 0.2, 0.4], WOOD)
-    h.low(bx(dh.x - 0.5, UP, 5.4, dh.x + 0.5, UP + 0.9, 5.95))
+    h.mesh.cube(bx(x0 + 0.052, UP + 0.4, 5.453, x1 - 0.053, UP + 0.42, 5.9), BOARDS)
+    h.mesh.cube(bx(x0, UP + 0.8, 5.42, x1, UP + 0.83, 5.95), WOOD)
+    // a hipped roof, two chimneys
+    let a = v3(x0 - 0.02, UP + 0.83, 5.4)
+    let b = v3(x1 + 0.02, UP + 0.83, 5.4)
+    let c = v3(x1 + 0.02, UP + 0.83, 5.97)
+    let d = v3(x0 - 0.02, UP + 0.83, 5.97)
+    let r0 = v3(x0 + 0.25, UP + 1.12, 5.685)
+    let r1 = v3(x1 - 0.25, UP + 1.12, 5.685)
+    h.mesh.quad(a, b, r1, r0, [0.0, 0.0, 0.0, 1.0, 0.4, 0.75, 0.4, 0.25], WOOD)
+    h.mesh.quad(c, d, r0, r1, [0.0, 0.0, 0.0, 1.0, 0.4, 0.75, 0.4, 0.25], WOOD)
+    h.mesh.quad(d, a, r0, r0, [0.0, 0.0, 0.0, 0.5, 0.4, 0.25, 0.4, 0.25], WOOD)
+    h.mesh.quad(b, c, r1, r1, [0.0, 0.0, 0.0, 0.5, 0.4, 0.25, 0.4, 0.25], WOOD)
+    h.mesh.cube(bx(x0 + 0.2, UP + 0.95, 5.64, x0 + 0.29, UP + 1.24, 5.73), BRICK)
+    h.mesh.cube(bx(x1 - 0.29, UP + 0.95, 5.64, x1 - 0.2, UP + 1.24, 5.73), BRICK)
+    h.low(bx(x0, UP, 5.4, x1, UP + 0.9, 5.95))
     for i in 0u32..4u32 {
         // four dolls. The smallest is in the cellar.
-        let x = dh.x - 0.3 + i.to_f32() * 0.2
+        let x = x0 + 0.2 + i.to_f32() * 0.2
         let s: f32 = if i == 3 { 0.6 } else { 1.0 }
         let y = if i == 3 { UP + 0.04 } else { UP + 0.42 }
         h.mesh.lathe(v3(x, y, 5.65), [0.04 * s, 0.0, 0.02 * s, 0.09 * s, 0.03 * s, 0.13 * s, 0.01 * s, 0.15 * s, 0.026 * s, 0.17 * s, 0.026 * s, 0.2 * s, 0.0, 0.22 * s], 10, if i == 3 { VOID } else { PORCELAIN })
     }
-    h.drapes(0, 6.0, 4.8, 6.8, UP, 2.4, -1.0)
+}
 
-    // cellar
+/// The cellar, the tunnel and the room with the furnace.
+priv fn House.furnish_below(mut h: House) {
     for i in 0u32..2u32 {
-        let z0 = -7.9 + i.to_f32() * 0.0
+        let z0: f32 = -7.96
         let x0 = 8.6 + i.to_f32() * 2.6
         h.solid(bx(x0, DOWN, z0, x0 + 2.3, DOWN + 1.9, z0 + 0.45))
         for s in 0u32..4u32 {
@@ -411,48 +710,142 @@ pub fn House.furnish(mut h: House) {
             h.mesh.cube(bx(px, DOWN, pz, px + 0.05, DOWN + 1.9, pz + 0.05), WOOD)
         }
     }
-    h.block(bx(12.9, DOWN, -3.2, 13.8, DOWN + 0.7, -2.2), BOARDS)
-    h.block(bx(13.0, DOWN + 0.7, -3.0, 13.7, DOWN + 1.2, -2.4), BOARDS)
-    h.block(bx(12.6, DOWN, -1.9, 13.3, DOWN + 0.5, -1.2), BOARDS)
-    h.mesh.rod(v3(8.2, -0.85, -1.0), v3(14.0, -0.85, -1.0), 0.06, 0.06, 10, IRON)
-    h.mesh.rod(v3(11.7, -1.15, -1.0), v3(11.7, -1.15, 9.5), 0.06, 0.06, 10, IRON)
-    h.mesh.rod(v3(11.7, -0.85, -1.0), v3(11.7, -1.15, -1.0), 0.06, 0.06, 10, IRON)
-    let f11 = v3(11.0, -1.05, -3.6)
-    h.mesh.rod(v3(11.0, -0.6, -3.6), v3(11.0, -0.98, -3.6), 0.006, 0.006, 5, IRON)
-    h.mesh.lathe(v3(11.0, -1.1, -3.6), [0.0, 0.0, 0.03, 0.02, 0.034, 0.05, 0.015, 0.1, 0.015, 0.13], 12, BULB)
+    // the floor above, from underneath
+    for i in 0u32..11u32 {
+        let z = -7.75 + i.to_f32() * 0.74
+        h.mesh.cube(bx(8.2, -0.79, z - 0.05, 14.0, -0.59, z + 0.05), WOOD)
+    }
+    h.mesh.cube(bx(10.9, -0.95, -8.0, 11.08, -0.79, 0.0), WOOD)
+    for i in 0u32..2u32 {
+        let z: f32 = if i == 0 { -5.6 } else { -1.75 }
+        h.block(bx(10.9, DOWN, z - 0.09, 11.08, -0.95, z + 0.09), WOOD)
+        h.mesh.cube(bx(10.84, DOWN, z - 0.15, 11.14, DOWN + 0.12, z + 0.15), STONE)
+    }
+    h.stand(13.35, DOWN, -2.7, -PI / 2.0 + 0.0)
+    h.crate(1.0, 0.7, 0.9)
+    h.done()
+    h.stand(13.4, DOWN + 0.715, -2.75, -1.42)
+    h.crate(0.62, 0.48, 0.66)
+    h.done()
+    h.stand(12.9, DOWN, -1.55, 0.2)
+    h.crate(0.66, 0.5, 0.66)
+    h.done()
+    h.stand(13.55, DOWN, -0.55, 0.0)
+    h.barrel(0.36, 0.95)
+    h.done()
+    h.stand(12.75, DOWN, -0.45, 0.6)
+    h.barrel(0.33, 0.88)
+    h.done()
+    h.stand(8.65, DOWN, -0.55, 0.0)
+    h.barrel(0.36, 0.95)
+    h.done()
+    h.stand(8.6, DOWN, -1.35, 0.5)
+    h.barrel(0.33, 0.86)
+    h.done()
+    h.stand(13.68, DOWN, -5.4, -PI / 2.0)
+    h.workbench(1.9)
+    h.done()
+    let _ = h.oil_lamp(v3(13.8, DOWN + 0.87, -5.0))
+    h.mesh.rod(v3(8.2, -1.03, -1.0), v3(14.0, -1.03, -1.0), 0.05, 0.05, 12, IRON)
+    h.mesh.rod(v3(11.7, -1.03, -1.0), v3(11.7, -1.03, 8.6), 0.05, 0.05, 12, IRON)
+    for i in 0u32..7u32 {
+        // collars where the lengths join
+        let z = 0.6 + i.to_f32() * 1.12
+        h.mesh.rod(v3(11.7, -1.03, z - 0.03), v3(11.7, -1.03, z + 0.03), 0.064, 0.064, 12, IRON)
+    }
+    h.mesh.rod(v3(11.7, -1.03, -1.07), v3(11.7, -1.03, -0.93), 0.066, 0.066, 12, IRON)
+    // props holding the tunnel up
+    for i in 0u32..3u32 {
+        let z = 1.7 + i.to_f32() * 1.9
+        h.mesh.cube(bx(10.3, DOWN, z - 0.07, 10.41, -1.22, z + 0.07), WOOD)
+        h.mesh.cube(bx(11.79, DOWN, z - 0.07, 11.9, -1.22, z + 0.07), WOOD)
+        h.mesh.cube(bx(10.3, -1.22, z - 0.08, 11.9, -1.09, z + 0.08), WOOD)
+    }
+    let f11 = v3(11.45, -1.15, -3.6)
+    h.mesh.rod(v3(11.45, -0.59, -3.6), v3(11.45, -1.08, -3.6), 0.006, 0.006, 5, IRON)
+    h.mesh.lathe(v3(11.45, -1.2, -3.6), [0.0, 0.0, 0.03, 0.02, 0.034, 0.05, 0.015, 0.1, 0.015, 0.13], 12, BULB)
     h.lamp(f11, v3(1.0, 0.72, 0.42), 6.5, 1.1, false)
 
     // the furnace
-    h.mesh.lathe(v3(13.6, DOWN, 8.6), [0.85, 0.0, 0.85, 0.15, 0.75, 0.2, 0.75, 1.5, 0.6, 1.8, 0.2, 1.95, 0.2, 2.6], 24, IRON)
+    h.mesh.lathe(v3(13.6, DOWN, 8.6), [0.88, 0.0, 0.88, 0.12, 0.76, 0.17, 0.76, 0.3], 32, IRON)
+    h.mesh.lathe(v3(13.6, DOWN, 8.6), [0.75, 0.15, 0.75, 1.5, 0.7, 1.66, 0.55, 1.83, 0.32, 1.93, 0.21, 1.97, 0.2, 2.62], 32, IRON)
+    for i in 0u32..3u32 {
+        let y = DOWN + 0.36 + i.to_f32() * 0.54
+        h.mesh.lathe(v3(13.6, y, 8.6), [0.745, 0.0, 0.775, 0.0, 0.775, 0.06, 0.745, 0.06], 32, IRON)
+        for k in 0u32..18u32 {
+            let a = k.to_f32() / 18.0 * TAU
+            h.mesh.lathe(v3(13.6 + cosf(a) * 0.775, y + 0.03, 8.6 + sinf(a) * 0.775), [0.0, -0.016, 0.014, -0.008, 0.016, 0.0, 0.014, 0.008, 0.0, 0.016], 6, IRON)
+        }
+    }
     h.solid(bx(12.85, DOWN, 7.85, 14.35, -0.6, 9.35))
-    h.mesh.cube(bx(12.8, DOWN + 0.45, 8.3, 12.9, DOWN + 0.95, 8.9), IRON)
+    h.mesh.cube(bx(12.8, DOWN + 0.45, 8.3, 12.95, DOWN + 0.95, 8.9), IRON)
     h.mesh.cube(bx(12.79, DOWN + 0.5, 8.35, 12.81, DOWN + 0.9, 8.85), EMBER)
+    h.mesh.frame(v3(12.8, DOWN + 0.7, 8.6), v3(0.0, 0.0, 1.0), v3(0.0, 1.0, 0.0), v3(-1.0, 0.0, 0.0), 0.25, 0.2, [0.0, 0.01, 0.0, 0.045, 0.05, 0.045, 0.06, 0.0], IRON)
+    h.mesh.cube(bx(12.76, DOWN + 0.14, 8.36, 12.95, DOWN + 0.32, 8.84), IRON)
+    h.mesh.cube(bx(12.755, DOWN + 0.17, 8.4, 12.76, DOWN + 0.29, 8.8), VOID)
     for i in 0u32..6u32 {
         let z = 8.38 + i.to_f32() * 0.088
         h.mesh.rod(v3(12.77, DOWN + 0.48, z), v3(12.77, DOWN + 0.92, z), 0.01, 0.01, 6, IRON)
     }
-    h.mesh.rod(v3(13.6, -0.9, 8.6), v3(7.2, -0.9, 8.6), 0.14, 0.14, 12, IRON)
+    h.mesh.rod(v3(13.6, -0.88, 8.6), v3(7.0, -0.88, 8.6), 0.14, 0.14, 18, IRON)
+    for i in 0u32..5u32 {
+        let x = 7.6 + i.to_f32() * 1.25
+        h.mesh.rod(v3(x - 0.03, -0.88, 8.6), v3(x + 0.03, -0.88, 8.6), 0.155, 0.155, 18, IRON)
+        h.mesh.rod(v3(x, -0.75, 8.6), v3(x, -0.59, 8.6), 0.01, 0.01, 6, IRON)
+    }
     h.lamp(v3(12.4, DOWN + 0.75, 8.6), v3(1.0, 0.28, 0.06), 7.5, 1.6, true)
+    for i in 0u32..7u32 {
+        let z = 7.6 + i.to_f32() * 0.86
+        if absf(z - 8.6) > 0.25 { h.mesh.cube(bx(7.0, -0.74, z - 0.05, 15.0, -0.59, z + 0.05), WOOD) }
+    }
+    // coal, and the shovel in it
+    h.stand(14.15, DOWN, 10.6, 0.0)
+    h.heap(0.85, 0.62, 620, COAL)
+    h.mesh.rod(v3(-0.45, 0.3, 0.3), v3(-0.95, 1.15, 0.62), 0.016, 0.016, 8, WOOD)
+    h.mesh.rod(v3(-1.0, 1.17, 0.56), v3(-0.9, 1.17, 0.7), 0.014, 0.014, 8, WOOD)
+    h.done()
+    h.stand(7.5, DOWN, 7.75, 0.3)
+    h.barrel(0.33, 0.9)
+    h.done()
     // his corner
-    h.block(bx(9.25, DOWN, 12.15, 9.85, DOWN + 0.72, 12.65), BOARDS)
-    h.recorder(v3(9.55, DOWN + 0.72, 12.4))
+    h.stand(9.55, DOWN, 12.4, 0.0)
+    h.crate(0.6, 0.72, 0.5)
+    h.done()
+    h.recorder(v3(9.55, DOWN + 0.734, 12.4))
     h.telephone(v3(11.9, DOWN, 12.2))
     h.mesh.rod(v3(11.9, DOWN + 0.02, 12.32), v3(12.3, DOWN + 0.015, 12.55), 0.006, 0.006, 5, IRON)
     h.mesh.rod(v3(12.3, DOWN + 0.015, 12.55), v3(12.25, DOWN + 0.015, 12.8), 0.006, 0.006, 5, IRON)
-    h.mesh.cube(bx(10.1, DOWN, 12.0, 10.5, DOWN + 0.012, 12.9), CLOTH)
+    h.mesh.tint = TICKING
+    h.mesh.pillow(bx(7.2, DOWN - 0.02, 11.0, 8.0, DOWN + 0.15, 12.8), 0.05, 0.012, CLOTH)
+    h.mesh.tint = BLANKET
+    h.mesh.pillow(bx(7.16, DOWN - 0.01, 11.0, 8.03, DOWN + 0.17, 12.0), 0.05, 0.02, CLOTH)
+    h.mesh.tint = LINEN
+    h.mesh.pillow(bx(7.32, DOWN + 0.12, 12.4, 7.85, DOWN + 0.24, 12.74), 0.055, 0.03, CLOTH)
+    h.pinned(v3(7.0, DOWN + 1.0, 12.3), v3(1.0, 0.0, 0.0), 0.34, 0.08, D_STAIRS)
+    h.pinned(v3(7.0, DOWN + 1.12, 11.7), v3(1.0, 0.0, 0.0), 0.34, -0.05, D_TALL)
+    // a doll with nobody to hold it
+    h.stand(8.35, DOWN, 12.6, -2.3)
+    h.doll(0.0, 0.0, 0.0, 1.1)
+    h.done()
     h.lamp(v3(11.0, -2.5, 15.6), v3(1.0, 0.93, 0.82), 11.0, 0.0, false)
 }
 
 /// Curtains hanging either side of a window. `d` points into the room.
 pub fn House.drapes(mut h: House, axis: u32, c: f32, a0: f32, a1: f32, y: f32, ht: f32, d: f32) {
     let w: f32 = 0.45
-    let k = c + d * 0.08
+    let k = c + d * 0.1
     let along = if axis == 0 { v3(w, 0.0, 0.0) } else { v3(0.0, 0.0, w) }
     let p0 = if axis == 0 { v3(a0 - 0.2, y + 0.03, k) } else { v3(k, y + 0.03, a0 - 0.2) }
     let p1 = if axis == 0 { v3(a1 - 0.25, y + 0.03, k) } else { v3(k, y + 0.03, a1 - 0.25) }
-    h.mesh.drape(p0, along, ht, 4.0, 0.045, VELVET)
-    h.mesh.drape(p1, along, ht, 4.0, 0.045, VELVET)
-    h.mesh.cube(abox(axis, a0 - 0.3, a1 + 0.3, y + ht + 0.02, y + ht + 0.05, k - 0.015, k + 0.015), BRASS)
+    h.mesh.drape(p0, along, ht, 5.0, 0.04, VELVET)
+    h.mesh.drape(p1, along, ht, 5.0, 0.04, VELVET)
+    // a brass pole with a knob on each end
+    let py = y + ht + 0.03
+    let e0 = if axis == 0 { v3(a0 - 0.28, py, k) } else { v3(k, py, a0 - 0.28) }
+    let e1 = if axis == 0 { v3(a1 + 0.28, py, k) } else { v3(k, py, a1 + 0.28) }
+    h.mesh.rod(e0, e1, 0.015, 0.015, 10, BRASS)
+    h.mesh.lathe(e0, [0.0, -0.032, 0.022, -0.022, 0.032, 0.0, 0.022, 0.022, 0.0, 0.032], 12, BRASS)
+    h.mesh.lathe(e1, [0.0, -0.032, 0.022, -0.022, 0.032, 0.0, 0.022, 0.022, 0.0, 0.032], 12, BRASS)
 }
 
 pub fn House.map_out(mut h: House) {
@@ -539,4 +932,26 @@ pub fn House.room_at(h: House, p: V3) -> u32 {
         }
     }
     0
+}
+
+test "nothing stands where a door swings" {
+    let h = House.build()
+    for i in 0u64..h.doors.len() {
+        if i == D_FRONT || i == D_COAL { continue }
+        let d = h.doors[i]
+        for k in 0u32..2u32 {
+            // the cellar door can only open into the kitchen; the stairs are too narrow
+            let turned: f32 = if k == 0 { 1.5 } else { -1.5 }
+            let m = M4.at(d.hinge).mul(M4.rot_y(d.base - turned))
+            for j in 2u32..9u32 {
+                let p = M4.pt(m, v3(d.w * j.to_f32() / 8.6, 0.0, 0.0))
+                if i == D_CELLAR && p.x > 3.0 { continue }
+                for s in h.solids {
+                    // a floorboard or a stair under it doesn't count
+                    if s.b.hi.y < p.y + 0.05 || s.b.lo.y > p.y + d.h { continue }
+                    assert !(p.x > s.b.lo.x && p.x < s.b.hi.x && p.z > s.b.lo.z && p.z < s.b.hi.z)
+                }
+            }
+        }
+    }
 }

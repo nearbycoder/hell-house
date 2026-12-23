@@ -84,7 +84,7 @@ pub fn Game.frame(mut g: Game, mut f: Frame) {
         _ => stand_at(-8.3, UP, 0.0, PI / 2.0)
     }
     f.put(g.h.props.form, fm)
-    if g.keep.bed == 0 { f.put(g.h.props.sheet, stand_at(-4.12, UP + 0.57, 5.38, PI)) }
+    if g.keep.bed == 0 { f.put(g.h.props.sheet, stand_at(-4.12, UP + 0.553, 5.37, PI).mul(M4.scale(v3(1.0, 1.0, 0.86)))) }
     f.put(g.h.props.ball, M4.at(v3(6.4 + sinf(g.t * 0.13) * 0.4, UP + 0.1, 2.9)).mul(M4.rot_z(-sinf(g.t * 0.13) * 4.4)))
     let lid = if g.beat == Beat.Key { g.lid } else if after(g.beat, Beat.Hide) { 1.0 } else { 0.0 }
     f.put(g.h.props.boxlid, M4.at(v3(7.97, UP + 0.97, 1.7)).mul(M4.rot_y(PI)).mul(M4.rot_z(lid * 1.7)))

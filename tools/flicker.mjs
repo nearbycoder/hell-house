@@ -23,7 +23,7 @@ function check(name, [first, count], indoors) {
   }
   for (let k = 0; k < quads.length; k++) {
     const g = quads.slice(k, k + 6), key = g.map(q => q.a * 2 + (q.s > 0)).join();
-    if (key === '0,1,2,3,4,5' && g[5].i - g[0].i === 30) solids.push({ lo: [g[0].c, g[2].c, g[4].c], hi: [g[1].c, g[3].c, g[5].c] });
+    if (g.length === 6 && [...key.split(',')].sort().join() === '0,1,2,3,4,5' && g[5].i - g[0].i === 30) { const f = k => g.find(q => q.a * 2 + (q.s > 0) === k).c; solids.push({ lo: [f(0), f(2), f(4)], hi: [f(1), f(3), f(5)] }); }
     // walls and floors are only their two broad sides
     const [p, q] = g; if (q && q.i - p.i === 6 && p.a === q.a && p.s < 0 && q.s > 0 && q.c - p.c < 0.36 && XYZ.every(k => k === p.a || Math.abs(p.lo[k] - q.lo[k]) + Math.abs(p.hi[k] - q.hi[k]) < 1e-4)) solids.push({ lo: p.lo, hi: q.hi });
   }

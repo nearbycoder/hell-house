@@ -1,7 +1,7 @@
 // WebGPU: takes the lists the Blood side writes each frame and draws them.
 const FOV_NEAR = 0.04, FOV_FAR = 60, CUBE_NEAR = 0.1, CUBE_FAR = 14, SLOTS = 6;
 const NO_SHADOW = 1, GLASS_ONLY = 2, NOT_IN_GLASS = 4;
-const LAYERS = 20;
+const LAYERS = 30;
 
 // ── small matrix kit, column-major, depth 0..1 ──
 const mul = (a, b, o = new Float32Array(16)) => {
