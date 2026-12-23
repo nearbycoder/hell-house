@@ -537,7 +537,7 @@ priv fn Game.use_door(mut g: Game, i: u64) {
         if i == D_CELLAR && g.keep.cellar_key {
             g.h.doors[i].locked = false
             g.snd_at(S_UNLOCK, 1.0, c)
-            g.swing(i, -1.6, 0.6)
+            g.swing(i, -1.55, 0.6)
             g.snd_at(S_CREAK2, 0.9, c)
             return
         }

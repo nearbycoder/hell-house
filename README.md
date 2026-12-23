@@ -35,6 +35,7 @@ You need [Blood](https://blood-lang.org/) 0.0.19 or later, and LLD (`brew instal
 ```sh
 ./build.sh                      # src/*.blood -> docs/play/hellhouse.wasm
 blood test                      # includes two bots that play the whole story, one to each ending
+node tools/flicker.mjs          # finds surfaces in the finished house that would flicker against each other
 python3 -m http.server -d docs  # then open http://localhost:8000/
 ```
 

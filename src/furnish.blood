@@ -328,7 +328,7 @@ pub fn House.furnish(mut h: House) {
     h.mesh.cube(bx(-9.05, UP + 0.763, 2.25, -8.85, UP + 0.767, 2.5), NOTE)
     h.wardrobe(bx(-9.18, UP, 5.4, -8.5, UP + 2.15, 7.0), 3)
     h.drapes(0, 7.0, -7.7, -5.4, UP, 2.55, -1.0)
-    h.picture(v3(-6.3, 5.0, 1.0), v3(0.0, 0.0, 1.0), 0.6, 0.6, 14.0, 15.0)
+    h.picture(v3(-4.7, 5.0, 1.0), v3(0.0, 0.0, 1.0), 0.6, 0.6, 14.0, 15.0)
 
     // bathroom
     h.mesh.cube(bx(2.1, UP + 0.72, -4.4, 2.49, UP + 0.84, -3.6), PORCELAIN)
@@ -374,7 +374,7 @@ pub fn House.furnish(mut h: House) {
         let x = dh.x - 0.45 + i.to_f32() * 0.293
         h.mesh.cube(bx(x, UP + 0.04, 5.45, x + 0.02, UP + 0.8, 5.9), PAPER)
     }
-    h.mesh.cube(bx(dh.x - 0.45, UP + 0.4, 5.45, dh.x + 0.45, UP + 0.42, 5.9), BOARDS)
+    h.mesh.cube(bx(dh.x - 0.448, UP + 0.4, 5.453, dh.x + 0.447, UP + 0.42, 5.9), BOARDS)
     h.mesh.cube(bx(dh.x - 0.5, UP + 0.8, 5.42, dh.x + 0.5, UP + 0.83, 5.95), WOOD)
     h.mesh.quad(v3(dh.x - 0.52, UP + 0.83, 5.4), v3(dh.x + 0.52, UP + 0.83, 5.4), v3(dh.x + 0.3, UP + 1.1, 5.68), v3(dh.x - 0.3, UP + 1.1, 5.68), [0.0, 0.0, 1.0, 0.0, 0.8, 0.4, 0.2, 0.4], WOOD)
     h.low(bx(dh.x - 0.5, UP, 5.4, dh.x + 0.5, UP + 0.9, 5.95))
@@ -394,7 +394,7 @@ pub fn House.furnish(mut h: House) {
         h.solid(bx(x0, DOWN, z0, x0 + 2.3, DOWN + 1.9, z0 + 0.45))
         for s in 0u32..4u32 {
             let y = DOWN + 0.15 + s.to_f32() * 0.55
-            h.mesh.cube(bx(x0, y, z0, x0 + 2.3, y + 0.03, z0 + 0.45), WOOD)
+            h.mesh.cube(bx(x0 + 0.002, y, z0 + 0.004, x0 + 2.298, y + 0.03, z0 + 0.446), WOOD)
             let k: u32 = 0
             while k < 9 && s < 3 {
                 let r = 0.05 + h.rng.next() * 0.03
@@ -518,7 +518,7 @@ pub fn House.build() -> House {
     h.door(0, 0.9, -6.7, -5.8, UP, 2.1)
     h.door(0, -1.3, 0.0, 0.9, UP, 2.1)
     h.door(0, 0.9, 5.2, 6.1, UP, 2.1)
-    h.door(0, 13.1, 10.6, 11.4, DOWN, 1.05)
+    h.door(0, 13.1, 10.63, 11.37, DOWN, 1.05)
     h.mesh.begin()
     h.mesh.quad(v3(2.475, UP + 1.16, -4.36), v3(2.475, UP + 1.16, -3.64), v3(2.475, UP + 1.96, -3.64), v3(2.475, UP + 1.96, -4.36), [1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0], MIRROR)
     h.props.mirror = h.mesh.end()

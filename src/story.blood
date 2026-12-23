@@ -426,7 +426,7 @@ priv fn Game.silent_scene(mut g: Game, dt: f32) {
     if g.step == 2 && g.bt > 6.0 && g.quiet() {
         g.vanish()
         g.h.doors[D_COAL].locked = false
-        g.swing(D_COAL, 1.7, 0.7)
+        g.swing(D_COAL, 1.55, 0.7)
         g.snd_at(S_CREAK1, 0.7, AT_COAL)
         g.h.lamps[L_DAWN].to = 1.0
         g.go(Beat.Out)

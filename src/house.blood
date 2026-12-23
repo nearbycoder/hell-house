@@ -111,6 +111,12 @@ pub struct House {
     rng: Rng
 }
 
+/// How wide a frame's uprights are, and how far a door's hinge stands in from them.
+const JAMB: f32 = 0.1
+const HINGE: f32 = 0.039
+/// A side of a box that isn't drawn.
+const NONE: f32 = -1.0
+
 @derive(Copy)
 pub struct Hole { a: f32, b: f32, lo: f32, hi: f32, win: bool }
 priv fn way(a: f32, b: f32, h: f32) -> Hole { Hole { a, b, lo: 0.0, hi: h, win: false } }
@@ -136,42 +142,53 @@ pub fn abox(axis: u32, a0: f32, a1: f32, y0: f32, y1: f32, c0: f32, c1: f32) -> 
 /// A wall with holes in it. `lo` covers the side facing -x/-z, `hi` the other.
 pub fn House.wall(mut h: House, axis: u32, c: f32, a0: f32, a1: f32, y0: f32, y1: f32, holes: [Hole], lo: Side, hi: Side) {
     let at: f32 = a0
+    // skirting and panelling stop at a door frame instead of running across it
+    let cut: f32 = 0.006
     for q in holes {
-        h.wall_run(axis, c, at, q.a, y0, y1, y0, lo, hi)
-        if q.lo > 0.0 { h.wall_run(axis, c, q.a, q.b, y0, y0 + q.lo, y0, lo, hi) }
-        h.wall_run(axis, c, q.a, q.b, y0 + q.hi, y1, y0, lo, hi)
+        let next: f32 = if q.lo > 0.0 { 0.0 } else { JAMB - 0.005 }
+        h.wall_run(axis, c, at, q.a, y0, y1, y0, lo, hi, cut, next)
+        if q.lo > 0.0 { h.wall_run(axis, c, q.a, q.b, y0, y0 + q.lo, y0, lo, hi, 0.0, 0.0) }
+        h.wall_run(axis, c, q.a, q.b, y0 + q.hi, y1, y0, lo, hi, 0.0, 0.0)
         h.trim(axis, c, y0, q)
         at = q.b
+        cut = next
     }
-    h.wall_run(axis, c, at, a1, y0, y1, y0, lo, hi)
+    h.wall_run(axis, c, at, a1, y0, y1, y0, lo, hi, cut, 0.006)
 }
 
-pub fn House.wall_run(mut h: House, axis: u32, c: f32, a0: f32, a1: f32, y0: f32, y1: f32, base: f32, lo: Side, hi: Side) {
-    if a1 - a0 < 0.01 || y1 - y0 < 0.01 { return }
-    let b = abox(axis, a0, a1, y0, y1, c - 0.1, c + 0.1)
+/// Only the two papered sides are drawn. A wall's ends, top and foot always meet another wall, a floor or a
+/// frame, and drawing them puts two surfaces in one plane, which flicker against each other.
+pub fn House.wall_run(mut h: House, axis: u32, c: f32, from: f32, to: f32, y0: f32, y1: f32, base: f32, lo: Side, hi: Side, cut0: f32, cut1: f32) {
+    if to - from < 0.01 || y1 - y0 < 0.01 { return }
+    let b = abox(axis, from, to, y0, y1, c - 0.1, c + 0.1)
     if axis == 0 {
-        h.mesh.cube6(b, [WOOD, WOOD, WOOD, WOOD, lo.mat, hi.mat])
+        h.mesh.cube6(b, [NONE, NONE, NONE, NONE, lo.mat, hi.mat])
     } else {
-        h.mesh.cube6(b, [lo.mat, hi.mat, WOOD, WOOD, WOOD, WOOD])
+        h.mesh.cube6(b, [lo.mat, hi.mat, NONE, NONE, NONE, NONE])
     }
     h.solids.push(Solid { b })
+    let a0 = from + cut0
+    let a1 = to - cut1
+    if a1 - a0 < 0.01 { return }
+    // where two walls meet in a corner, one lot of woodwork sits a hair lower
+    let dip: f32 = if axis == 0 { 0.0 } else { 0.002 }
     for side in 0u32..2u32 {
         let s = if side == 0 { lo } else { hi }
         let d: f32 = if side == 0 { -1.0 } else { 1.0 }
         if s.mat >= BRICK && s.mat < RUG { continue }
         if y0 > base + 0.3 { continue }
         // skirting, then panelling with a rail on top
-        h.mesh.cube(abox(axis, a0, a1, y0, minf(y0 + 0.16, y1), c + d * 0.1, c + d * 0.125), WOOD)
+        h.mesh.cube(abox(axis, a0, a1, y0 - dip, minf(y0 + 0.16 - dip, y1), c + d * 0.1, c + d * 0.125), WOOD)
         if s.dado {
-            let ht = minf(y0 + 0.95, y1)
+            let ht = minf(y0 + 0.95, y1) - dip
             h.mesh.cube(abox(axis, a0, a1, y0, ht, c + d * 0.1, c + d * 0.112), WOOD)
             if ht > y0 + 0.9 {
-                h.mesh.cube(abox(axis, a0, a1, ht, ht + 0.05, c + d * 0.1, c + d * 0.14), WOOD)
+                h.mesh.cube(abox(axis, a0, a1, ht, ht + 0.053 - dip, c + d * 0.1, c + d * 0.14), WOOD)
                 let n = std.f32.floor((a1 - a0) / 0.55)
                 let k: f32 = 0.0
                 while k <= n {
                     let x = mixf(a0 + 0.04, a1 - 0.04, if n > 0.0 { k / n } else { 0.0 })
-                    h.mesh.cube(abox(axis, x - 0.04, x + 0.04, y0 + 0.16, ht, c + d * 0.11, c + d * 0.124), WOOD)
+                    h.mesh.cube(abox(axis, x - 0.04, x + 0.04, y0 + 0.15, ht, c + d * 0.11, c + d * 0.124), WOOD)
                     k += 1.0
                 }
             }
@@ -183,9 +200,10 @@ pub fn House.wall_run(mut h: House, axis: u32, c: f32, a0: f32, a1: f32, y0: f32
 pub fn House.trim(mut h: House, axis: u32, c: f32, y0: f32, q: Hole) {
     let lo = y0 + q.lo
     let hi = y0 + q.hi
-    h.mesh.cube(abox(axis, q.a - 0.1, q.a, y0, hi + 0.1, c - 0.13, c + 0.13), WOOD)
-    h.mesh.cube(abox(axis, q.b, q.b + 0.1, y0 + q.lo, hi + 0.1, c - 0.13, c + 0.13), WOOD)
-    h.mesh.cube(abox(axis, q.a - 0.1, q.b + 0.1, hi, hi + 0.12, c - 0.14, c + 0.14), WOOD)
+    // deep enough to swallow the panelling's rail; the head sits on the jambs and laps past them
+    h.mesh.cube(abox(axis, q.a - JAMB, q.a, lo, hi, c - 0.15, c + 0.15), WOOD)
+    h.mesh.cube(abox(axis, q.b, q.b + JAMB, lo, hi, c - 0.15, c + 0.15), WOOD)
+    h.mesh.cube(abox(axis, q.a - JAMB - 0.015, q.b + JAMB + 0.015, hi, hi + 0.12, c - 0.165, c + 0.165), WOOD)
     if !q.win { return }
     h.solids.push(Solid { b: abox(axis, q.a, q.b, lo, hi, c - 0.1, c + 0.1), tall: false })
     h.mesh.cube(abox(axis, q.a - 0.12, q.b + 0.12, lo - 0.05, lo, c - 0.18, c + 0.18), WOOD)
@@ -200,7 +218,7 @@ pub fn House.trim(mut h: House, axis: u32, c: f32, y0: f32, q: Hole) {
     let j: f32 = 1.0
     while j < rows {
         let y = mixf(lo, hi, j / rows)
-        h.mesh.cube(abox(axis, q.a, q.b, y - 0.02, y + 0.02, c - 0.03, c + 0.03), WOOD)
+        h.mesh.cube(abox(axis, q.a, q.b, y - 0.02, y + 0.02, c - 0.026, c + 0.026), WOOD)
         j += 1.0
     }
 }
@@ -214,29 +232,42 @@ pub fn House.door(mut h: House, axis: u32, c: f32, a: f32, b: f32, y: f32, ht: f
     let w = b - a
     h.mesh.begin()
     let t: f32 = 0.025
-    h.mesh.cube(bx(0.01, 0.01, -t, w - 0.01, ht - 0.01, t), WOOD)
+    // measured from the hinge, which stands in from the jamb so the door clears it when it opens
+    // shut, it beds a millimetre into the frame, so no light gets round it
+    let l = -0.001 - HINGE
+    let r = w + 0.001 - HINGE
+    let foot: f32 = 0.005
+    let top = ht + 0.001
+    let rail = ht * 0.42
+    let m = (l + r) * 0.5
+    h.mesh.cube(bx(l, foot, -t, r, top, t), WOOD)
+    // round at the hinge, so there's no daylight behind it at any angle
+    h.mesh.rod(v3(0.0, foot, 0.0), v3(0.0, top, 0.0), 0.0405, 0.0405, 18, WOOD)
     for s in 0u32..2u32 {
         let z: f32 = if s == 0 { t } else { -t - 0.012 }
         // stiles and rails standing proud make the panels read as recessed
-        h.mesh.cube(bx(0.01, 0.01, z, 0.13, ht - 0.01, z + 0.012), WOOD)
-        h.mesh.cube(bx(w - 0.13, 0.01, z, w - 0.01, ht - 0.01, z + 0.012), WOOD)
-        h.mesh.cube(bx(w * 0.5 - 0.05, 0.01, z, w * 0.5 + 0.05, ht - 0.01, z + 0.012), WOOD)
-        h.mesh.cube(bx(0.13, 0.01, z, w - 0.13, 0.22, z + 0.012), WOOD)
-        h.mesh.cube(bx(0.13, ht * 0.42, z, w - 0.13, ht * 0.42 + 0.14, z + 0.012), WOOD)
-        h.mesh.cube(bx(0.13, ht - 0.14, z, w - 0.13, ht - 0.01, z + 0.012), WOOD)
+        h.mesh.cube(bx(l, foot, z, l + 0.12, top, z + 0.012), WOOD)
+        h.mesh.cube(bx(r - 0.12, foot, z, r, top, z + 0.012), WOOD)
+        h.mesh.cube(bx(l + 0.12, foot, z, r - 0.12, 0.22, z + 0.012), WOOD)
+        h.mesh.cube(bx(l + 0.12, rail, z, r - 0.12, rail + 0.14, z + 0.012), WOOD)
+        h.mesh.cube(bx(l + 0.12, ht - 0.14, z, r - 0.12, top, z + 0.012), WOOD)
+        // the middle stile stops at each rail
+        h.mesh.cube(bx(m - 0.05, 0.22, z, m + 0.05, rail, z + 0.012), WOOD)
+        h.mesh.cube(bx(m - 0.05, rail + 0.14, z, m + 0.05, ht - 0.14, z + 0.012), WOOD)
         let kz: f32 = if s == 0 { 0.075 } else { -0.075 }
-        h.mesh.rod(v3(w - 0.08, ht * 0.46, 0.0), v3(w - 0.08, ht * 0.46, kz), 0.012, 0.012, 8, BRASS)
-        h.mesh.lathe(v3(w - 0.08, ht * 0.46 - 0.032, kz), [0.0, 0.0, 0.026, 0.012, 0.034, 0.032, 0.026, 0.052, 0.0, 0.064], 12, BRASS)
+        h.mesh.rod(v3(r - 0.07, ht * 0.46, 0.0), v3(r - 0.07, ht * 0.46, kz), 0.012, 0.012, 8, BRASS)
+        h.mesh.lathe(v3(r - 0.07, ht * 0.46 - 0.032, kz), [0.0, 0.0, 0.026, 0.012, 0.034, 0.032, 0.026, 0.052, 0.0, 0.064], 12, BRASS)
     }
     let part = h.mesh.end()
     let hole = abox(axis, a, b, y, y + ht, c - 0.06, c + 0.06)
-    let hinge = if axis == 0 { v3(a, y, c) } else { v3(c, y, a) }
+    let hinge = if axis == 0 { v3(a + HINGE, y, c) } else { v3(c, y, a + HINGE) }
     h.doors.push(Door { hinge, base: if axis == 0 { 0.0 } else { -PI / 2.0 }, w, h: ht, hole, part })
 }
 
 pub fn House.slab(mut h: House, x0: f32, z0: f32, x1: f32, z1: f32, y0: f32, y1: f32, over: f32, under: f32) {
     let b = bx(x0, y0, z0, x1, y1, z1)
-    h.mesh.cube6(b, [WOOD, WOOD, under, over, WOOD, WOOD])
+    // its edges are always inside a wall; the gallery's has a board over it
+    h.mesh.cube6(b, [NONE, NONE, under, over, NONE, NONE])
     h.solids.push(Solid { b })
 }
 
@@ -292,7 +323,7 @@ pub fn House.chest(mut h: House, b: Box3, rows: u32, facing: u32) {
 pub fn House.wardrobe(mut h: House, b: Box3, facing: u32) {
     let t: f32 = 0.03
     h.mesh.cube(bx(b.lo.x - 0.03, b.hi.y - 0.06, b.lo.z - 0.03, b.hi.x + 0.03, b.hi.y + 0.03, b.hi.z + 0.03), WOOD)
-    h.mesh.cube(bx(b.lo.x, b.lo.y, b.lo.z, b.hi.x, b.lo.y + 0.08, b.hi.z), WOOD)
+    h.mesh.cube(bx(b.lo.x + 0.002, b.lo.y, b.lo.z + 0.002, b.hi.x - 0.002, b.lo.y + 0.08, b.hi.z - 0.002), WOOD)
     let alongx = facing < 2
     if alongx {
         h.mesh.cube(bx(b.lo.x, b.lo.y, b.lo.z, b.lo.x + t, b.hi.y, b.hi.z), WOOD)
@@ -313,8 +344,8 @@ pub fn House.wardrobe(mut h: House, b: Box3, facing: u32) {
         let r = if k == 0 { mid - 0.004 } else { a1 - 0.02 }
         h.mesh.cube(abox(axis, l, l + 0.07, b.lo.y + 0.08, b.hi.y - 0.06, front, front + t), WOOD)
         h.mesh.cube(abox(axis, r - 0.07, r, b.lo.y + 0.08, b.hi.y - 0.06, front, front + t), WOOD)
-        h.mesh.cube(abox(axis, l, r, b.lo.y + 0.08, b.lo.y + 0.95, front, front + t), WOOD)
-        h.mesh.cube(abox(axis, l, r, b.hi.y - 0.18, b.hi.y - 0.06, front, front + t), WOOD)
+        h.mesh.cube(abox(axis, l + 0.07, r - 0.07, b.lo.y + 0.08, b.lo.y + 0.95, front, front + t), WOOD)
+        h.mesh.cube(abox(axis, l + 0.07, r - 0.07, b.hi.y - 0.18, b.hi.y - 0.06, front, front + t), WOOD)
         // the slats you'll be looking through
         let y = b.lo.y + 0.99
         while y < b.hi.y - 0.2 {
@@ -336,7 +367,7 @@ pub fn House.bed(mut h: House, b: Box3, head_low: bool) {
     let s: f32 = if head_low { 1.0 } else { -1.0 }
     h.mesh.cube(bx(b.lo.x, y, hz, b.hi.x, y + 1.25, hz + s * 0.06), WOOD)
     h.mesh.cube(bx(b.lo.x, y, fz, b.hi.x, y + 0.7, fz - s * 0.06), WOOD)
-    h.mesh.cube(bx(b.lo.x + 0.02, y + 0.2, b.lo.z, b.hi.x - 0.02, y + 0.34, b.hi.z), WOOD)
+    h.mesh.cube(bx(b.lo.x + 0.02, y + 0.2, b.lo.z + 0.01, b.hi.x - 0.02, y + 0.34, b.hi.z - 0.01), WOOD)
     h.mesh.cube(bx(b.lo.x + 0.04, y + 0.34, b.lo.z + 0.07, b.hi.x - 0.04, y + 0.55, b.hi.z - 0.07), CLOTH)
     h.mesh.cube(bx(b.lo.x - 0.01, y + 0.25, b.lo.z + 0.5, b.hi.x + 0.01, y + 0.58, b.hi.z - 0.08), CLOTH)
     h.mesh.cube(bx(b.lo.x + 0.15, y + 0.55, hz + s * 0.1, b.hi.x - 0.15, y + 0.67, hz + s * 0.45), CLOTH)
@@ -369,11 +400,11 @@ pub fn House.bookcase(mut h: House, axis: u32, a0: f32, a1: f32, c: f32, d: f32,
     h.solid(abox(axis, a0, a1, y, y + ht, c, c + dp))
     h.mesh.cube(abox(axis, a0, a0 + 0.04, y, y + ht, c, c + dp), WOOD)
     h.mesh.cube(abox(axis, a1 - 0.04, a1, y, y + ht, c, c + dp), WOOD)
-    h.mesh.cube(abox(axis, a0, a1, y, y + ht, c, c + dp * 0.08), WOOD)
+    h.mesh.cube(abox(axis, a0, a1, y, y + ht, c, c + dp * 0.09), WOOD)
     h.mesh.cube(abox(axis, a0 - 0.03, a1 + 0.03, y + ht, y + ht + 0.07, c, c + dp * 1.1), WOOD)
     let s: f32 = 0.08
     while s < ht - 0.25 {
-        h.mesh.cube(abox(axis, a0, a1, y + s - 0.03, y + s, c, c + dp), WOOD)
+        h.mesh.cube(abox(axis, a0 + 0.04, a1 - 0.04, y + s - 0.03, y + s, c, c + dp), WOOD)
         h.books(a0 + 0.05, a1 - 0.05, y + s, c + dp * 0.1, c + dp, axis)
         s += 0.36
     }
@@ -421,7 +452,7 @@ pub fn House.shell(mut h: House) {
     // cellar stairs
     h.wall(0, -4.7, 3.0, 8.2, -3.5, 2.6, [], brick, brick)
     h.wall(0, -3.4, 3.0, 8.2, -3.5, 2.6, [], brick, brick)
-    h.slab(3.0, -4.8, 8.3, -3.3, 2.5, 2.7, PLASTER, PLASTER)
+    h.slab(3.1, -4.8, 8.3, -3.3, 2.5, 2.7, PLASTER, PLASTER)
 
     // upstairs
     h.wall(0, -1.3, -9.4, 8.4, UP, TOP, [way(0.0, 0.9, 2.1)], tile, paper)
@@ -440,7 +471,7 @@ pub fn House.shell(mut h: House) {
     h.wall(0, -6.3, -2.2, 2.7, UP, TOP, [window(1.2, 1.9, 1.2, 2.1)], plain, tile)
 
     // cellar
-    h.wall(1, 8.1, -8.2, 0.2, -3.5, 2.6, [Hole { a: -4.6, b: -3.5, lo: 0.0, hi: 2.4, win: false }], brick, brick)
+    h.wall(1, 8.1, -8.2, 0.2, -3.5, 2.6, [way(-4.57, -3.53, 2.4)], brick, brick)
     h.wall(0, -8.1, 8.0, 14.2, DOWN, -0.3, [], brick, brick)
     h.wall(1, 14.1, -8.2, 0.2, DOWN, -0.3, [], brick, brick)
     h.wall(0, 0.1, 8.0, 14.2, DOWN, -0.3, [way(10.4, 11.8, 2.1)], brick, brick)
@@ -449,7 +480,7 @@ pub fn House.shell(mut h: House) {
     h.wall(0, 7.1, 6.8, 15.2, DOWN, -0.3, [way(10.4, 11.8, 2.1)], brick, brick)
     h.wall(1, 6.9, 7.0, 13.2, DOWN, -0.3, [], brick, sd(TALLY, false))
     h.wall(1, 15.1, 7.0, 13.2, DOWN, -0.3, [], sd(TALLY, false), brick)
-    h.wall(0, 13.1, 6.8, 15.2, DOWN, -0.3, [way(10.6, 11.4, 1.05)], sd(TALLY, false), brick)
+    h.wall(0, 13.1, 6.8, 15.2, DOWN, -0.3, [way(10.63, 11.37, 1.05)], sd(TALLY, false), brick)
     h.wall(1, 10.5, 13.1, 17.2, DOWN, -1.9, [], brick, brick)
     h.wall(1, 11.5, 13.1, 17.2, DOWN, -1.9, [], brick, brick)
     h.mesh.quad(v3(11.4, DOWN, 17.0), v3(10.6, DOWN, 17.0), v3(10.6, -1.9, 17.0), v3(11.4, -1.9, 17.0), [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0], DAWN)
@@ -480,10 +511,10 @@ pub fn House.shell(mut h: House) {
         let z = 5.66 - k * 0.276
         let y = (k + 1.0) * 0.2
         h.mesh.cube(bx(-3.0, y - 0.04, z - 0.276, -1.58, y, z + 0.03), WOOD)
-        h.mesh.cube(bx(-3.0, y - 0.2, z - 0.276, -1.6, y - 0.04, z), BOARDS)
+        h.mesh.cube(bx(-3.0, y - 0.2, z - 0.276, -1.62, y - 0.04, z), BOARDS)
         h.solids.push(Solid { b: bx(-3.0, 0.0, z - 0.276, -1.6, y, z), tall: false })
         h.solids.push(Solid { b: bx(-1.64, y, z - 0.276, -1.58, y + 0.95, z), tall: false })
-        h.mesh.cube(bx(-1.62, 0.0, z - 0.276, -1.6, y - 0.04, z), WOOD)
+        h.mesh.cube(bx(-1.62, 0.0, z - 0.276, -1.59, y - 0.04, z), WOOD)
         h.mesh.lathe(v3(-1.62, y, z - 0.07), BALUSTER, 8, WOOD)
         h.mesh.lathe(v3(-1.62, y, z - 0.2), BALUSTER, 8, WOOD)
         // runner carpet
@@ -499,8 +530,16 @@ pub fn House.shell(mut h: House) {
         x += 0.15
     }
     h.mesh.cube(bx(-1.62, 4.28, 0.91, 3.0, 4.35, 0.99), WOOD)
-    h.mesh.cube(bx(-1.62, UP - 0.32, 0.9, 3.0, UP, 1.0), WOOD)
+    h.mesh.cube(bx(-1.62, UP - 0.32, 0.9, 3.0, UP - 0.002, 1.0), WOOD)
+    h.mesh.cube(bx(-3.0, UP - 0.32, 0.9, -1.62, UP - 0.002, 0.95), WOOD)
     h.solids.push(Solid { b: bx(-1.62, UP, 0.9, 3.0, 4.35, 1.0), tall: false })
+
+    // posts where the panelling turns the corner onto the landing
+    for i in 0u32..2u32 {
+        let s: f32 = if i == 0 { -1.0 } else { 1.0 }
+        h.mesh.cube(bx(s * 3.02, UP, 0.755, s * 2.955, UP + 1.03, 0.82), WOOD)
+        h.mesh.cube(bx(s * 3.03, UP + 1.03, 0.745, s * 2.945, UP + 1.06, 0.83), WOOD)
+    }
 
     // down to the cellar
     for i in 0u32..16u32 {
@@ -509,7 +548,7 @@ pub fn House.shell(mut h: House) {
         let y = -(k + 1.0) * 0.2
         h.block(bx(a, -3.5, -4.6, a + 0.29, y, -3.5), STONE)
     }
-    h.slab(3.0, -4.7, 3.4, -3.4, -0.3, 0.0, STONE, STONE)
+    h.slab(3.1, -4.7, 3.4, -3.4, -0.3, 0.0, STONE, STONE)
 
     // glass last of all; see `pane`
     h.mesh.begin()
