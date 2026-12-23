@@ -201,7 +201,7 @@ pub fn Game.frame(mut g: Game, mut f: Frame) {
         near, g.me.p.y, if g.paused { 1.0 } else { 0.0 }, order_of(g.beat)
         g.opts.sens, if g.opts.hunted { 1.0 } else { 0.0 }, g.keep.caught.to_f32(), g.keep.answered.to_f32()
         g.room.to_f32(), g.say.to_f32(), g.me.p.x, g.me.p.z
-        0.0, 0.0, 0.0, 0.0
+        g.opts.detail.to_f32(), 0.0, 0.0, 0.0
     ]
     for v in row { f.g.push(v) }
     let _ = g.keep.form
@@ -228,14 +228,20 @@ priv fn Game.menu_rows(g: Game) -> Vec<str> {
         let s = (g.opts.sens * 10.0 + 0.5).to_u64()
         let calm = if g.opts.calm { "reduced" } else { "full" }
         let hunt = if g.opts.hunted { "yes" } else { "no" }
-        return ["volume   $v", "look speed   $s", "flashing   $calm", "it can catch you   $hunt", "back"]
+        let detail = match g.opts.detail {
+            1 => "low"
+            2 => "medium"
+            3 => "high"
+            _ => "automatic"
+        }
+        return ["volume   $v", "look speed   $s", "flashing   $calm", "it can catch you   $hunt", "detail   $detail", "back"]
     }
     if g.beat == Beat.Title { return ["go inside", "settings"] }
     ["go back in", "settings", "leave the house"]
 }
 priv fn Game.row_y(g: Game, i: u64) -> f32 {
     let s = g.u.h / 720.0
-    let top: f32 = if g.beat == Beat.Title { 470.0 } else { 330.0 }
+    let top: f32 = if g.beat != Beat.Title { 330.0 } else if g.menu == 1 { 400.0 } else { 470.0 }
     (top + i.to_f32() * 46.0) * s
 }
 priv fn Game.row_hit(g: Game, i: u64, px: f32, py: f32) -> bool {
@@ -264,6 +270,7 @@ pub fn Game.menus(mut g: Game, i: Input, dt: f32) {
                 1 => g.opts.sens = step_by(g.opts.sens, left, 0.2, 3.0)
                 2 => g.opts.calm = !g.opts.calm
                 3 => g.opts.hunted = !g.opts.hunted
+                4 => g.opts.detail = (g.opts.detail + (if left { 3u32 } else { 1u32 })) % 4
                 _ => g.menu = 0
             }
         } else if k == 1 {

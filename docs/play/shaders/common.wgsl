@@ -15,6 +15,7 @@ struct Globals {
   count: vec4f,  // lights, in the mirror pass, frame, air steps
   l: array<Light, 8>,
 }
+// g.l[7] is never a lamp: its last row carries the window's width and height, grain, and how many times smaller the air is drawn
 struct Draw { a: vec4f, b: vec4f, c: vec4f } // first count base override | tint glow | flags ghost
 
 fn hash1(n: f32) -> f32 { return fract(sin(n * 127.1) * 43758.547); }

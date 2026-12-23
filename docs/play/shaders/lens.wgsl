@@ -11,17 +11,32 @@ struct V { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
   return V(vec4f(p, 0, 1), p * vec2f(0.5, -0.5) + 0.5);
 }
 fn lin(z: f32) -> f32 { return 0.04 / max(1.0 - z, 0.00001); }
+/// Whether to look at sixteen of the air's pixels or only four.
+override WIDE = true;
 fn air_at(uv: vec2f) -> vec4f {
-  // four nearest half-size pixels, trusting the ones at the same distance
-  let sz = vec2f(textureDimensions(air)); let p = uv * sz - 0.5; let b = floor(p); let f = p - b;
+  // the nearest of the air's bigger pixels, trusting the ones at the same distance
+  let k0 = g.l[7].s.w; let sz = vec2f(textureDimensions(air)); let p = uv * g.size.xy / k0 - 0.5; let b = floor(p); let f = p - b;
   let z = lin(textureLoad(depth, vec2i(clamp(uv, vec2f(0), vec2f(0.9999)) * g.size.xy), 0));
   var s = vec4f(0); var w = 0.0;
-  for (var y = -1; y <= 2; y++) { for (var x = -1; x <= 2; x++) {
+  let lo = select(0, -1, WIDE); let hi = select(1, 2, WIDE);
+  for (var y = lo; y <= hi; y++) { for (var x = lo; x <= hi; x++) {
     let c = clamp(b + vec2f(f32(x), f32(y)), vec2f(0), sz - 1.0);
-    let d = lin(textureLoad(depth, vec2i(min(c * 2.0, g.size.xy - 1.0)), 0));
+    let d = lin(textureLoad(depth, vec2i(min(c * k0, g.size.xy - 1.0)), 0));
     let o = vec2f(f32(x), f32(y)) - f;
     let k = exp(-dot(o, o) * 0.55) * (0.002 + exp(-abs(d - z) / (0.04 * z + 0.02)));
     s += textureLoad(air, vec2i(c), 0) * k; w += k;
+  } }
+  return s / w;
+}
+/// Where only four are looked at, the air is smoothed at its own size first: a box as wide as the pattern its samples are scattered in.
+@fragment fn soften(v: V) -> @location(0) vec4f {
+  let k0 = g.l[7].s.w; let top = vec2i(textureDimensions(air)) - 1; let p = vec2i(v.pos.xy);
+  let z = lin(textureLoad(depth, vec2i(min(vec2f(p) * k0, g.size.xy - 1.0)), 0));
+  var s = vec4f(0); var w = 0.0;
+  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
+    let c = clamp(p + vec2i(x, y), vec2i(0), top); let d = lin(textureLoad(depth, vec2i(min(vec2f(c) * k0, g.size.xy - 1.0)), 0));
+    let k = select(1.0, 0.5, abs(x) == 2) * select(1.0, 0.5, abs(y) == 2) * (0.002 + exp(-abs(d - z) / (0.06 * z + 0.03)));
+    s += textureLoad(air, c, 0) * k; w += k;
   } }
   return s / w;
 }

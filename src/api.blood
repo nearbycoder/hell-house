@@ -30,10 +30,10 @@ pub fn hh_font(h: u64, adv: [f32]) -> u32 {
     w.game.u.adv.len().to_u32()
 }
 @export("hh_options")
-pub fn hh_options(h: u64, volume: f32, sens: f32, calm: bool, hunted: bool) -> u32 {
+pub fn hh_options(h: u64, volume: f32, sens: f32, calm: bool, hunted: bool, detail: u32) -> u32 {
     let .Some(w) = std.hot.try_box_take<World>(h) else { return 0u32 }
     defer { std.hot.box_put<World>(h, move w) }
-    w.game.opts = Opts { sens: clampf(sens, 0.2, 3.0), volume: sat(volume), calm, hunted }
+    w.game.opts = Opts { sens: clampf(sens, 0.2, 3.0), volume: sat(volume), calm, hunted, detail: detail % 4 }
     1u32
 }
 

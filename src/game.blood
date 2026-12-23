@@ -58,7 +58,7 @@ pub struct Keep {
     boarded: bool = false
 }
 
-pub struct Opts { sens: f32 = 1.0, volume: f32 = 0.8, calm: bool = false, hunted: bool = true }
+pub struct Opts { sens: f32 = 1.0, volume: f32 = 0.8, calm: bool = false, hunted: bool = true, detail: u32 = 0 }
 
 @derive(Copy)
 pub struct Say { id: u32, wait: f32, at: V3, flat: bool }

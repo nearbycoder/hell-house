@@ -2,11 +2,17 @@
 // this file carries input in, and pictures and sound out.
 import { createRenderer } from './gpu.js';
 import { createAudio } from './audio.js';
+import { createPace, LADDER } from './pace.js';
 
 const $ = id => document.getElementById(id);
 const base = new URL('.', import.meta.url);
 const canvas = $('view'), gate = $('gate'), go = $('go'), bar = $('bar'), status = $('status');
 const params = new URLSearchParams(location.search);
+
+const DETAIL = ['auto', 'low', 'medium', 'high'];
+let saved = {}; try { saved = JSON.parse(localStorage.getItem('hellhouse') || '{}'); } catch {}
+if (!DETAIL.includes(saved.detail)) saved.detail = 'auto';
+if (params.has('detail')) saved.detail = params.get('detail');
 
 const keys = new Set(), pad = { use: false, torch: false, esc: false, click: false };
 const inp = new Float32Array(20);
@@ -26,12 +32,16 @@ async function boot() {
     await Promise.all([document.fonts.load('40px "HH Title"'), document.fonts.load('40px "HH Body"')]);
     const audioReady = createAudio(base, v => show(1, v));
     status.textContent = 'Lighting the lamps';
-    const gpu = await createRenderer(canvas, base, v => show(0, v));
+    // phones and small-memory machines get smaller pictures and shadows, whatever else happens
+    const small = Math.min(screen.width, screen.height) < 500, lean = params.has('lean') || small || (navigator.deviceMemory ?? 8) <= 4 || saved.detail === 'low' || saved.detail === 'auto' && saved.rung >= 5;
+    const rung = LADDER[saved.rung] ? saved.rung : small ? 5 : 2;
+    const gpu = await createRenderer(canvas, base, { progress: v => show(0, v), tier: saved.detail !== 'auto' ? saved.detail : params.has('test') ? 'high' : LADDER[rung].tier, lean });
+    gpu.device.lost.then(i => { if (i.reason !== 'destroyed') lost(i.message); });
     const res = await fetch(new URL('hellhouse.wasm', base)); if (!res.ok) throw new Error(`hellhouse.wasm: ${res.status}`);
     const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {});
     show(2, 1); status.textContent = 'Winding the clock';
     const audio = await audioReady;
-    run(gpu, audio, instance.exports);
+    await run(gpu, audio, instance.exports, rung);
   } catch (e) {
     console.error(e);
     if (e.message === 'nogpu') fail('The house needs a graphics card', 'WebGPU is here, but it couldn’t find a GPU to use. Check that hardware acceleration is switched on in your browser’s settings.');
@@ -39,7 +49,15 @@ async function boot() {
   }
 }
 
-function run(gpu, audio, e) {
+let over = false;
+function lost(why) {
+  console.error('graphics device lost:', why); over = true;
+  try { localStorage.setItem('hellhouse', JSON.stringify({ ...saved, detail: 'auto', rung: LADDER.length - 2 })); } catch {}
+  document.exitPointerLock?.(); document.body.classList.remove('playing'); document.body.append(gate); gate.classList.remove('gone');
+  fail('The lights went out', 'Your graphics card stopped answering. Reload the page to go back in; it will start with less detail.');
+}
+
+async function run(gpu, audio, e, rung) {
   e.__wasm_call_ctors?.();
   const world = e.hh_new();
   const box = n => { const p = e.blood_alloc(n * 4, 16) >>> 0; let v = null; return { p, n, get v() { if (!v || v.buffer !== e.memory.buffer) v = new Float32Array(e.memory.buffer, p, n); return v; } }; };
@@ -47,17 +65,16 @@ function run(gpu, audio, e) {
   const len = e.hh_mesh_len(world), mesh = box(len); e.hh_mesh(world, mesh.p, len);
   const meshData = mesh.v.slice(); e.blood_free?.(mesh.p, len * 4, 16);
   const wide = box(192); wide.v.set(gpu.adv); e.hh_font(world, wide.p, 192);
-  let saved = {}; try { saved = JSON.parse(localStorage.getItem('hellhouse') || '{}'); } catch {}
   const calmDefault = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  e.hh_options(world, saved.volume ?? 0.8, saved.sens ?? 1, +(saved.calm ?? calmDefault), +(saved.hunted ?? true));
+  e.hh_options(world, saved.volume ?? 0.8, saved.sens ?? 1, +(saved.calm ?? calmDefault), +(saved.hunted ?? true), DETAIL.indexOf(saved.detail));
   const B = { in: box(20), g: box(64), mats: box(16 * 512), draws: box(12 * 256), lights: box(96), hud: box(12 * 4096), ev: box(8 * 128), loops: box(104), text: box(256) };
   const read = (k, b) => b.v.subarray(0, e.hh_read(world, k, b.p, b.n) || 0);
   const dec = new TextDecoder(), says = [$('caption'), $('goal'), $('prompt')], said = ['', '', ''];
   if (params.has('warp')) { const [b, x, y, z, yaw, pitch] = params.get('warp').split(',').map(Number); e.hh_warp(world, b, x, y, z, yaw, pitch); }
 
-  let last = performance.now(), slow = 0, meshed = false, saveAt = 0;
+  let last = performance.now(), meshed = false, saveAt = 0;
   function size() {
-    const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, 2560 / (innerWidth * d));
+    const d = Math.min(devicePixelRatio || 1, 2), k = Math.min(1, 2560 / (innerWidth * d), Math.sqrt(3.7e6 / (innerWidth * innerHeight * d * d)));
     canvas.width = Math.max(2, Math.round(innerWidth * d * k)); canvas.height = Math.max(2, Math.round(innerHeight * d * k));
   }
   addEventListener('resize', size); size();
@@ -81,32 +98,39 @@ function run(gpu, audio, e) {
     gpu.draw(g, read(1, B.mats), draws, read(3, B.lights), window.hh?.clean ? new Float32Array(0) : read(4, B.hud));
     return g;
   }
+  const pace = createPace(gpu, () => canvas.width * canvas.height, saved.detail, rung);
+  // how long the graphics card was at it, not counting the queue
+  let idleFrom = 0;
+  const time = t => gpu.device.queue.onSubmittedWorkDone().then(() => { const n = performance.now(), ms = n - Math.max(t, idleFrom); idleFrom = n; return ms; });
   function frame(now) {
+    if (over) return;
     requestAnimationFrame(frame);
     const ms = now - last; last = now;
     if (document.hidden) return;
     step(Math.min(0.05, ms / 1000));
-    const g = draw();
+    const t0 = performance.now(), g = draw(); time(t0).then(pace.drew, () => {});
     audio.update(g, read(6, B.loops), B.ev.v, e.hh_read(world, 5, B.ev.p, B.ev.n));
-    // hold on to a steady frame rate by giving up sharpness first, then haze
-    slow = slow * 0.96 + (ms > 21 ? 1 : 0) * 0.04;
-    if (slow > 0.75 && ms < 200) { slow = 0; if (gpu.scale > 0.5) gpu.scale = Math.max(0.5, gpu.scale - 0.15); else if (gpu.steps > 6) gpu.steps -= 4; }
+    pace.tick(ms); pace.choose(DETAIL[g[44]] ?? 'auto');
     playing = g[28] > 0.5;
     if (playing !== wasLocked) { wasLocked = playing; document.body.classList.toggle('playing', playing); if (playing) lock(); else if (document.pointerLockElement) document.exitPointerLock(); }
     for (let i = 0; i < 3; i++) {
       const n = e.hh_text(world, i, B.text.p, 1024), s = dec.decode(new Uint8Array(e.memory.buffer, B.text.p, n));
       if (s !== said[i]) { said[i] = s; if (s) says[i].textContent = s; }
     }
-    if (now > saveAt) { saveAt = now + 2000; try { localStorage.setItem('hellhouse', JSON.stringify({ volume: g[30], calm: g[31] > 0.5, sens: g[36], hunted: g[37] > 0.5 })); } catch {} }
+    if (now > saveAt) { saveAt = now + 2000; try { localStorage.setItem('hellhouse', JSON.stringify({ volume: g[30], calm: g[31] > 0.5, sens: g[36], hunted: g[37] > 0.5, detail: DETAIL[g[44]], rung: pace.rung })); } catch {} }
   }
 
+  if (!params.has('test')) {
+    status.textContent = 'Trying the torch';
+    await pace.probe(async () => { step(1 / 60); const t = performance.now(); draw(); return time(t); });
+  }
   status.textContent = ''; bar.hidden = true; go.hidden = false; go.disabled = false; go.textContent = 'Knock';
   const enter = () => { audio.ctx.resume(); gate.classList.add('gone'); setTimeout(() => gate.remove(), 1600); canvas.focus(); last = performance.now(); requestAnimationFrame(frame); };
   go.onclick = enter; go.focus({ preventScroll: true });
   if (params.has('test')) {
     // for the screenshot and playthrough scripts
     gate.remove(); go.disabled = true;
-    window.hh = { step, draw, gpu, audio, keys, world, e, B, read, set: o => { ({ use = use, torch = torch, esc = esc, click = click, lookX = lookX, lookY = lookY, px = px, py = py } = o); }, warp: (...a) => e.hh_warp(world, ...a), frame, enter };
+    window.hh = { step, draw, gpu, pace, time, audio, keys, world, e, B, read, set: o => { ({ use = use, torch = torch, esc = esc, click = click, lookX = lookX, lookY = lookY, px = px, py = py } = o); }, warp: (...a) => e.hh_warp(world, ...a), frame, enter };
   }
 }
 

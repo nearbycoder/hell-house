@@ -5,7 +5,7 @@
 @group(1) @binding(4) var glass: texture_2d<f32>;
 
 struct V {
-  @builtin(position) pos: vec4f,
+  @builtin(position) @invariant pos: vec4f,
   @location(0) wp: vec3f,
   @location(1) n: vec3f,
   @location(2) uv: vec2f,
@@ -37,6 +37,26 @@ struct V {
   return o;
 }
 
+/// The same places as above, and nothing else about them.
+@vertex fn fore_vs(@location(0) p: vec3f, @location(3) m: vec4f, @builtin(instance_index) i: u32) -> @builtin(position) @invariant vec4f {
+  let base = u32(draws[i].a.z);
+  var mm = mats[base];
+  if (m.w > 0) {
+    let a = mats[base + u32(m.y)]; let b = mats[base + u32(m.z)];
+    mm = a * (1 - m.w) + b * m.w;
+  }
+  let q = mm * vec4f(p, 1);
+  return g.vp * vec4f(q.xyz, 1);
+}
+@fragment fn fore_fs() -> @location(0) vec4f { return vec4f(0); }
+
+/// Octaves of grime.
+override GRIME = 4;
+fn grime_at(p0: vec2f) -> f32 {
+  var p = p0; var a = 0.5; var s = 0.0; var w = 0.0;
+  for (var i = 0; i < GRIME; i++) { s += a * noise2(p); w += a; p = p * 2.03 + 17.1; a *= 0.5; }
+  return s * 0.9375 / w;
+}
 fn lamp_i(id: f32) -> f32 {
   for (var i = 0; i < i32(g.count.x); i++) { if (g.l[i].c.w == id) { return max(g.l[i].c.x, g.l[i].c.z); } }
   return 0.0;
@@ -171,7 +191,7 @@ struct Surf { c: vec3f, rough: f32, spec: f32, e: vec3f, bump: f32, layer: i32, 
     n = normalize(n - (tt * grad.x + bb * grad.y) * inv);
     s.rough = clamp(s.rough + (0.35 - h0) * 0.35, 0.12, 1.0);
   }
-  let grime = fbm2(v.wp.xz * 0.9 + v.wp.y * vec2f(0.7, 1.3));
+  let grime = grime_at(v.wp.xz * 0.9 + v.wp.y * vec2f(0.7, 1.3));
   switch (mat) {
     case 0, 1: {
       s.c *= select(vec3f(0.62, 0.6, 0.5), vec3f(0.62, 0.54, 0.46), mat == 1) * (0.45 + 0.8 * grime);
@@ -367,7 +387,7 @@ struct Surf { c: vec3f, rough: f32, spec: f32, e: vec3f, bump: f32, layer: i32, 
   let tl = g.tp.xyz - v.wp; let td = normalize(tl);
   let tn = dot(n, td);
   if (tn > 0 && mat != 28) {
-    let k = torch_at(at, 0.0006, 9);
+    let k = torch_at(at, 0.0006, TAPS);
     if (k > 0) { c += shade(s, f0, n, view, td, tn, nv) * k * vec3f(1.0, 0.87, 0.68); }
   }
   // lamps
@@ -377,7 +397,7 @@ struct Surf { c: vec3f, rough: f32, spec: f32, e: vec3f, bump: f32, layer: i32, 
     let ld = d / len; let nl = dot(n, ld);
     if (nl <= 0) { continue; }
     let fall = falloff(len, l.p.w);
-    if (fall < 0.0004) { continue; }
+    if (fall * max(l.c.x, max(l.c.y, l.c.z)) < 0.0003) { continue; }
     let sh = lamp_shadow(l.s.x, at - l.p.xyz, 0.045, 0.012);
     c += shade(s, f0, n, view, ld, nl, nv) * l.c.xyz * fall * sh * 4.2;
   }

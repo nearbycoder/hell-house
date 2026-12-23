@@ -28,6 +28,8 @@ You need a browser with WebGPU: a current Chrome or Edge, Safari 26 or later, or
 
 Gamepads and touch screens work too. There are two endings.
 
+The game times your graphics card before the door opens and picks how much detail to draw, then keeps adjusting as you play. To choose for yourself, use *detail* in the settings.
+
 ## Building
 
 You need [Blood](https://blood-lang.org/) 0.0.19 or later, and LLD (`brew install lld@22 llvm@22` on a Mac).
@@ -36,6 +38,8 @@ You need [Blood](https://blood-lang.org/) 0.0.19 or later, and LLD (`brew instal
 ./build.sh                      # src/*.blood -> docs/play/hellhouse.wasm
 blood test                      # includes two bots that play the whole story, one to each ending
 node tools/flicker.mjs          # finds surfaces in the finished house that would flicker against each other
+node tools/pace.mjs             # tries the frame-rate keeper on pretend machines, fast and slow
+node tools/bench.mjs            # times each part of a frame around the house; --shots takes pictures to compare
 python3 -m http.server -d docs  # then open http://localhost:8000/
 ```
 
@@ -57,6 +61,7 @@ Blood decides everything, and the page only shows it. The WebAssembly module imp
 | `src/frame.blood`, `src/api.blood` | What the page needs for each frame, and the exported functions |
 | `src/bot.blood` | The bots |
 | `docs/play/gpu.js`, `docs/play/shaders/` | WebGPU: torch, candle and lightning shadows, light in the air, a working mirror, and film |
+| `docs/play/pace.js` | Keeps it smooth by choosing how finely to draw |
 | `docs/play/audio.js` | Web Audio: sounds placed around you, and muffled by the walls between |
 | `tools/` | The scripts that made the voices, sounds and pictures, and the one that photographs the game |
 

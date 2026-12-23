@@ -91,11 +91,13 @@ let hideText = '', said = {}, ringAt = 0, bell = 0, shake = 0, glitch = 0;
 const progress = el => { const r = el.getBoundingClientRect(); return clamp(-r.top / Math.max(1, r.height - innerHeight)); };
 const write = (el, s) => { if (hideText === s) return; hideText = s; el.classList.remove('in'); void el.offsetWidth; el.textContent = s; el.classList.add('in'); };
 
-let stage = null, last = performance.now(), born = 0;
-const size = () => { place(); if (!stage) return; const k = Math.min(devicePixelRatio || 1, 1.5, 2200 / innerWidth); stage.canvas.width = Math.round(innerWidth * k); stage.canvas.height = Math.round(innerHeight * k); stage.k = k; };
+let stage = null, last = performance.now(), born = 0, drag = 0, coarser = 1;
+const size = () => { place(); if (!stage) return; const k = Math.min(devicePixelRatio || 1, 1.5, 2200 / innerWidth) * coarser; stage.canvas.width = Math.round(innerWidth * k); stage.canvas.height = Math.round(innerHeight * k); stage.k = k; };
 
 function tick(now) {
   requestAnimationFrame(tick); if (document.hidden) return;
+  // if frames keep coming late, draw the light more coarsely
+  if (stage && now - last < 300) { drag += ((now - last > 24 ? 1 : 0) - drag) * 0.02; if (drag > 0.6 && coarser > 0.45) { coarser *= 0.8; drag = 0; size(); } }
   const dt = Math.min(0.05, (now - last) / 1000), t = now / 1000; last = now; const H = innerHeight, W = innerWidth;
   const moved = Math.abs(scrollY - lastY); lastY = scrollY; if (moved) idle = 0; idle += dt; noise = Math.max(0, Math.min(1.5, noise + moved * 0.0022) - dt * 1.4); quiet = noise < 0.12 ? quiet + dt : 0;
 
