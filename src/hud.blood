@@ -1,0 +1,83 @@
+namespace hh;
+
+// Text is laid out here and drawn as quads by the page. Glyphs live in a 16 x 12 grid: ninety-six for
+// the title face, then ninety-six for the body face.
+pub const F_TITLE: u64 = 0
+pub const F_BODY: u64 = 1
+const EM: f32 = 80.0 / 128.0
+
+@derive(Copy)
+pub struct Ink { r: f32, g: f32, b: f32, a: f32 }
+pub const BONE: Ink = Ink { r: 0.86, g: 0.82, b: 0.74, a: 1.0 }
+pub const DIM: Ink = Ink { r: 0.55, g: 0.51, b: 0.45, a: 1.0 }
+pub const BLOOD: Ink = Ink { r: 0.62, g: 0.03, b: 0.02, a: 1.0 }
+pub fn Ink.fade(i: Ink, a: f32) -> Ink { Ink { a: i.a * sat(a), ..i } }
+
+pub struct Hud { q: Vec<f32> = [], adv: Vec<f32> = [], w: f32 = 1280.0, h: f32 = 720.0, t: f32 = 0.0 }
+
+pub fn Hud.width(u: Hud, f: u64, size: f32, s: str) -> f32 {
+    let w: f32 = 0.0
+    for i in 0u64..s.len() { w += u.advance(f, s.byte(i)) }
+    w * size
+}
+priv fn Hud.advance(u: Hud, f: u64, c: u8) -> f32 {
+    let k = f * 96 + c.to_u64() - 32
+    if c < 32 || k >= u.adv.len() { 0.5 } else { u.adv[k] }
+}
+pub fn Hud.rect(mut u: Hud, x: f32, y: f32, w: f32, h: f32, k: Ink) {
+    let row: [f32; 12] = [x, y, w, h, -1.0, 0.0, 0.0, 0.0, k.r, k.g, k.b, k.a]
+    for v in row { u.q.push(v) }
+}
+/// `y` is the baseline. `shiver` lets the letters move on their own.
+pub fn Hud.text(mut u: Hud, f: u64, size: f32, x: f32, y: f32, s: str, k: Ink, shiver: f32) {
+    let at = x
+    if k.a < 0.004 { return }
+    for i in 0u64..s.len() {
+        let c = s.byte(i)
+        if c > 32 && c < 128 {
+            let g = f * 96 + c.to_u64() - 32
+            let cell = size / EM
+            let j = wobble(u.t * 7.0 + i.to_f32() * 13.7) - 0.5
+            let e = wobble(u.t * 6.0 + i.to_f32() * 7.1 + 90.0) - 0.5
+            let row: [f32; 12] = [
+                at - cell * 24.0 / 128.0 + j * shiver * size, y - cell * 92.0 / 128.0 + e * shiver * size, cell, cell
+                (g % 16).to_f32() / 16.0, (g / 16).to_f32() / 12.0, 1.0 / 16.0, 1.0 / 12.0
+                k.r, k.g, k.b, k.a
+            ]
+            for v in row { u.q.push(v) }
+        }
+        at += u.advance(f, c) * size
+    }
+}
+pub fn Hud.centre(mut u: Hud, f: u64, size: f32, y: f32, s: str, k: Ink, shiver: f32) {
+    let x = (u.w - u.width(f, size, s)) * 0.5
+    u.text(f, size, x, y, s, k, shiver)
+}
+/// Centred, wrapped to `max` pixels. Returns the height used.
+pub fn Hud.block(mut u: Hud, f: u64, size: f32, y: f32, max: f32, s: str, k: Ink) -> f32 {
+    let line: str = ""
+    let at = y
+    for word in s.split(" ") {
+        let next: str = if line.is_empty() { word.clone() } else { "$line $word" }
+        if u.width(f, size, next) > max && !line.is_empty() {
+            u.centre(f, size, at, line, k, 0.0)
+            at += size * 1.35
+            line = word.clone()
+        } else {
+            line = next
+        }
+    }
+    u.centre(f, size, at, line, k, 0.0)
+    at - y + size * 1.35
+}
+
+test "text wraps instead of running off the screen" {
+    let u = Hud {}
+    let used = u.block(F_BODY, 20.0, 100.0, 200.0, "one two three four five six seven eight nine", BONE)
+    assert used > 40.0
+    let i: u64 = 0
+    while i < u.q.len() {
+        assert u.q[i] > 400.0 && u.q[i] < 900.0
+        i += 12
+    }
+}

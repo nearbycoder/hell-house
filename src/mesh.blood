@@ -1,0 +1,209 @@
+namespace hh;
+
+// Material ids. shaders/scene.wgsl switches on the same numbers.
+pub const PAPER: f32 = 0.0
+pub const NURSERY: f32 = 1.0
+pub const BOARDS: f32 = 2.0
+pub const WOOD: f32 = 3.0
+pub const PLASTER: f32 = 4.0
+pub const BRICK: f32 = 5.0
+pub const STONE: f32 = 6.0
+pub const RUG: f32 = 7.0
+pub const CLOTH: f32 = 8.0
+pub const TILES: f32 = 9.0
+pub const PIC: f32 = 10.0
+pub const IRON: f32 = 20.0
+pub const BRASS: f32 = 21.0
+pub const WINDOW: f32 = 22.0
+pub const FLAME: f32 = 23.0
+pub const VOID: f32 = 24.0
+pub const SKIN: f32 = 25.0
+pub const DRESS: f32 = 26.0
+pub const PORCELAIN: f32 = 27.0
+pub const BULB: f32 = 28.0
+pub const SCREEN: f32 = 29.0
+pub const TALLY: f32 = 30.0
+pub const MIRROR: f32 = 31.0
+pub const NOTE: f32 = 32.0
+pub const BOOK: f32 = 33.0
+pub const EMBER: f32 = 35.0
+pub const HAIR: f32 = 36.0
+pub const JAR: f32 = 37.0
+pub const VELVET: f32 = 38.0
+pub const CLOCKFACE: f32 = 39.0
+pub const DAWN: f32 = 40.0
+
+/// Floats per vertex: position, normal, uv, material, bone a, bone b (or a tint seed), blend.
+pub const STRIDE: u64 = 12
+
+@derive(Copy)
+pub struct Vtx { p: V3, n: V3, u: f32, v: f32, mat: f32, a: f32 = 0.0, b: f32 = 0.0, w: f32 = 0.0 }
+
+/// A run of vertices that moves as one thing.
+@derive(Copy)
+pub struct Part { first: u32 = 0, count: u32 = 0 }
+
+pub struct Mesh { data: Vec<f32>, tint: f32 = 0.0, mark: u64 = 0 }
+
+pub fn Mesh.new() -> Mesh { Mesh { data: Vec.with_capacity<f32>(4000000) } }
+pub fn Mesh.count(m: Mesh) -> u64 { m.data.len() / STRIDE }
+pub fn Mesh.begin(mut m: Mesh) { m.mark = m.data.len() / STRIDE }
+pub fn Mesh.end(m: Mesh) -> Part {
+    Part { first: m.mark.to_u32(), count: (m.data.len() / STRIDE - m.mark).to_u32() }
+}
+
+pub fn Mesh.vtx(mut m: Mesh, q: Vtx) {
+    m.data.push(q.p.x)
+    m.data.push(q.p.y)
+    m.data.push(q.p.z)
+    m.data.push(q.n.x)
+    m.data.push(q.n.y)
+    m.data.push(q.n.z)
+    m.data.push(q.u)
+    m.data.push(q.v)
+    m.data.push(q.mat)
+    m.data.push(q.a)
+    m.data.push(if q.w > 0.0 { q.b } else { m.tint })
+    m.data.push(q.w)
+}
+
+/// A flat four-sided face, corners in order.
+pub fn Mesh.quad(mut m: Mesh, a: V3, b: V3, c: V3, d: V3, uv: [f32; 8], mat: f32) {
+    let n = b.sub(a).cross(d.sub(a)).norm()
+    let va = Vtx { p: a, n, u: uv[0], v: uv[1], mat }
+    let vb = Vtx { p: b, n, u: uv[2], v: uv[3], mat }
+    let vc = Vtx { p: c, n, u: uv[4], v: uv[5], mat }
+    let vd = Vtx { p: d, n, u: uv[6], v: uv[7], mat }
+    m.vtx(va)
+    m.vtx(vb)
+    m.vtx(vc)
+    m.vtx(va)
+    m.vtx(vc)
+    m.vtx(vd)
+}
+
+/// One face of a box, textured in metres. `long` lays the grain along the face's first edge.
+priv fn face(mut m: Mesh, o: V3, eu: V3, ev: V3, u0: f32, v0: f32, long: bool, mat: f32) {
+    let lu = V3.len(eu)
+    let lv = V3.len(ev)
+    let uv: [f32; 8] = if long && (mat == WOOD || mat == BOARDS) {
+        [v0, u0, v0, u0 + lu, v0 + lv, u0 + lu, v0 + lv, u0]
+    } else {
+        [u0, v0, u0 + lu, v0, u0 + lu, v0 + lv, u0, v0 + lv]
+    }
+    m.quad(o, o.add(eu), o.add(eu).add(ev), o.add(ev), uv, mat)
+}
+
+@derive(Copy)
+pub struct Box3 { lo: V3, hi: V3 }
+pub fn bx(x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32) -> Box3 {
+    Box3 { lo: v3(minf(x0, x1), minf(y0, y1), minf(z0, z1)), hi: v3(maxf(x0, x1), maxf(y0, y1), maxf(z0, z1)) }
+}
+pub fn Box3.shift(b: Box3, d: V3) -> Box3 { Box3 { lo: b.lo.add(d), hi: b.hi.add(d) } }
+
+/// Materials per side: -x +x -y +y -z +z.
+pub fn Mesh.cube6(mut m: Mesh, b: Box3, t: [f32; 6]) {
+    let l = b.lo
+    let h = b.hi
+    let dx = v3(h.x - l.x, 0.0, 0.0)
+    let dy = v3(0.0, h.y - l.y, 0.0)
+    let dz = v3(0.0, 0.0, h.z - l.z)
+    let grain = fn_long(dx.x, dy.y, dz.z)
+    if t[0] >= 0.0 { face(mut m, l, dz, dy, l.z, l.y, grain == 2, t[0]) }
+    if t[1] >= 0.0 { face(mut m, v3(h.x, l.y, h.z), dz.mul(-1.0), dy, -h.z, l.y, grain == 2, t[1]) }
+    if t[2] >= 0.0 { face(mut m, l, dx, dz, l.x, l.z, grain == 0, t[2]) }
+    if t[3] >= 0.0 { face(mut m, v3(l.x, h.y, h.z), dx, dz.mul(-1.0), l.x, -h.z, grain == 0, t[3]) }
+    if t[4] >= 0.0 { face(mut m, v3(h.x, l.y, l.z), dx.mul(-1.0), dy, -h.x, l.y, grain == 0, t[4]) }
+    if t[5] >= 0.0 { face(mut m, v3(l.x, l.y, h.z), dx, dy, l.x, l.y, grain == 0, t[5]) }
+}
+priv fn fn_long(x: f32, y: f32, z: f32) -> u32 {
+    if y >= x && y >= z { 1 } else if x > z { 0 } else { 2 }
+}
+pub fn Mesh.cube(mut m: Mesh, b: Box3, mat: f32) { m.cube6(b, [mat, mat, mat, mat, mat, mat]) }
+
+/// A round thing on a vertical axis: `prof` is radius, height, radius, height...
+pub fn Mesh.lathe(mut m: Mesh, at: V3, prof: [f32], seg: u32, mat: f32) {
+    let rows = prof.len() / 2
+    for r in 0u64..rows - 1 {
+        let r0 = prof[r * 2]
+        let y0 = prof[r * 2 + 1]
+        let r1 = prof[r * 2 + 2]
+        let y1 = prof[r * 2 + 3]
+        let slope = v3(y1 - y0, r0 - r1, 0.0).norm()
+        for s in 0u32..seg {
+            let a0 = s.to_f32() / seg.to_f32() * TAU
+            let a1 = (s + 1).to_f32() / seg.to_f32() * TAU
+            let ring = lathe_v(at, r0, y0, a0, slope, mat)
+            let ring2 = lathe_v(at, r0, y0, a1, slope, mat)
+            let top = lathe_v(at, r1, y1, a0, slope, mat)
+            let top2 = lathe_v(at, r1, y1, a1, slope, mat)
+            m.vtx(ring)
+            m.vtx(top)
+            m.vtx(top2)
+            m.vtx(ring)
+            m.vtx(top2)
+            m.vtx(ring2)
+        }
+    }
+}
+priv fn lathe_v(at: V3, r: f32, y: f32, a: f32, slope: V3, mat: f32) -> Vtx {
+    let c = cosf(a)
+    let s = sinf(a)
+    Vtx { p: at.add(v3(c * r, y, s * r)), n: v3(c * slope.x, slope.y, s * slope.x), u: a * 0.16, v: y + r, mat }
+}
+
+/// A tapering rod between two points.
+pub fn Mesh.rod(mut m: Mesh, a: V3, b: V3, ra: f32, rb: f32, seg: u32, mat: f32) {
+    let ax = b.sub(a).norm()
+    let side = if absf(ax.y) > 0.9 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 1.0, 0.0) }
+    let e = ax.cross(side).norm()
+    let f = ax.cross(e)
+    let l = a.dist(b)
+    for s in 0u32..seg {
+        let t0 = s.to_f32() / seg.to_f32()
+        let t1 = (s + 1).to_f32() / seg.to_f32()
+        let n0 = e.mul(cosf(t0 * TAU)).add(f.mul(sinf(t0 * TAU)))
+        let n1 = e.mul(cosf(t1 * TAU)).add(f.mul(sinf(t1 * TAU)))
+        let p = Vtx { p: a.add(n0.mul(ra)), n: n0, u: t0 * 0.4, v: 0.0, mat }
+        let q = Vtx { p: a.add(n1.mul(ra)), n: n1, u: t1 * 0.4, v: 0.0, mat }
+        let r = Vtx { p: b.add(n1.mul(rb)), n: n1, u: t1 * 0.4, v: l, mat }
+        let t = Vtx { p: b.add(n0.mul(rb)), n: n0, u: t0 * 0.4, v: l, mat }
+        m.vtx(p)
+        m.vtx(q)
+        m.vtx(r)
+        m.vtx(p)
+        m.vtx(r)
+        m.vtx(t)
+    }
+}
+
+/// Hanging cloth: a sheet folded into pleats along x or z.
+pub fn Mesh.drape(mut m: Mesh, a: V3, along: V3, h: f32, folds: f32, depth: f32, mat: f32) {
+    let steps: u32 = 40
+    let out = along.norm().cross(v3(0.0, 1.0, 0.0))
+    let w = V3.len(along)
+    for i in 0u32..steps {
+        let t0 = i.to_f32() / steps.to_f32()
+        let t1 = (i + 1).to_f32() / steps.to_f32()
+        let k0 = sinf(t0 * folds * TAU) * depth
+        let k1 = sinf(t1 * folds * TAU) * depth
+        let p0 = a.add(along.mul(t0)).add(out.mul(k0))
+        let p1 = a.add(along.mul(t1)).add(out.mul(k1))
+        let up = v3(0.0, h, 0.0)
+        m.quad(p0, p1, p1.add(up), p0.add(up), [t0 * w, 0.0, t1 * w, 0.0, t1 * w, h, t0 * w, h], mat)
+        m.quad(p1, p0, p0.add(up), p1.add(up), [t1 * w, 0.0, t0 * w, 0.0, t0 * w, h, t1 * w, h], mat)
+    }
+}
+
+test "a cube is six quads facing out" {
+    let m = Mesh.new()
+    m.cube(bx(-1.0, -1.0, -1.0, 1.0, 1.0, 1.0), WOOD)
+    assert m.count() == 36
+    let i: u64 = 0
+    while i < m.data.len() {
+        let p = v3(m.data[i], m.data[i + 1], m.data[i + 2])
+        let n = v3(m.data[i + 3], m.data[i + 4], m.data[i + 5])
+        assert p.dot(n) > 0.9
+        i += STRIDE
+    }
+}

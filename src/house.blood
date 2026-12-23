@@ -1,0 +1,549 @@
+namespace hh;
+
+pub const UP: f32 = 3.4
+pub const TOP: f32 = 6.2
+pub const DOWN: f32 = -3.2
+
+/// Something you can't walk through. Anything taller than a table also blocks sight.
+@derive(Copy)
+pub struct Solid { b: Box3, tall: bool = true }
+
+@derive(Copy)
+pub struct Door {
+    hinge: V3
+    base: f32
+    w: f32
+    h: f32
+    hole: Box3
+    part: Part
+    ang: f32 = 0.0
+    to: f32 = 0.0
+    speed: f32 = 1.6
+    locked: bool = false
+}
+pub const D_FRONT: u64 = 0
+pub const D_STUDY: u64 = 1
+pub const D_PARLOUR: u64 = 2
+pub const D_KITCHEN: u64 = 3
+pub const D_CELLAR: u64 = 4
+pub const D_PARENTS: u64 = 5
+pub const D_BATH: u64 = 6
+pub const D_NORA: u64 = 7
+pub const D_COAL: u64 = 8
+
+@derive(Copy)
+pub struct Lamp {
+    p: V3
+    c: V3
+    r: f32
+    k: f32
+    flame: bool
+    on: f32 = 1.0
+    to: f32 = 1.0
+    seed: f32 = 0.0
+}
+pub const L_HALL: u64 = 0
+pub const L_DESK: u64 = 1
+pub const L_PARLOUR: u64 = 2
+pub const L_TV: u64 = 3
+pub const L_KITCHEN: u64 = 4
+pub const L_COR_W: u64 = 5
+pub const L_COR_M: u64 = 6
+pub const L_COR_E: u64 = 7
+pub const L_PARENTS: u64 = 8
+pub const L_BATH: u64 = 9
+pub const L_NORA: u64 = 10
+pub const L_CELLAR: u64 = 11
+pub const L_FURNACE: u64 = 12
+pub const L_DAWN: u64 = 13
+
+/// A painting. `alt` is what it turns into when you aren't looking.
+@derive(Copy)
+pub struct Pic { m: M4, layer: f32, alt: f32, c: V3, n: V3, wrong: bool = false }
+
+@derive(Copy)
+pub struct Room { id: u32, b: Box3, wet: f32 }
+pub const R_FOYER: u32 = 1
+pub const R_STUDY: u32 = 2
+pub const R_PARLOUR: u32 = 3
+pub const R_KITCHEN: u32 = 4
+pub const R_STAIRWELL: u32 = 5
+pub const R_CORRIDOR: u32 = 6
+pub const R_PARENTS: u32 = 7
+pub const R_BATH: u32 = 8
+pub const R_NORA: u32 = 9
+pub const R_CELLAR: u32 = 10
+pub const R_TUNNEL: u32 = 11
+pub const R_FURNACE: u32 = 12
+pub const R_BEYOND: u32 = 13
+
+/// Moving props, one matrix each.
+pub struct Props {
+    unit: Part = Part {}
+    flame: Part = Part {}
+    torch: Part = Part {}
+    chair: Part = Part {}
+    rocker: Part = Part {}
+    form: Part = Part {}
+    sheet: Part = Part {}
+    key: Part = Part {}
+    hand_hour: Part = Part {}
+    hand_minute: Part = Part {}
+    pendulum: Part = Part {}
+    ball: Part = Part {}
+    boxlid: Part = Part {}
+    glass: Part = Part {}
+    mirror: Part = Part {}
+    chandelier: Part = Part {}
+}
+
+pub struct House {
+    mesh: Mesh
+    solids: Vec<Solid> = []
+    doors: Vec<Door> = []
+    lamps: Vec<Lamp> = []
+    pics: Vec<Pic> = []
+    rooms: Vec<Room> = []
+    nav: Vec<V3> = []
+    links: Vec<(u32, u32)> = []
+    props: Props
+    fixed: Part = Part {}
+    rng: Rng
+}
+
+@derive(Copy)
+pub struct Hole { a: f32, b: f32, lo: f32, hi: f32, win: bool }
+priv fn way(a: f32, b: f32, h: f32) -> Hole { Hole { a, b, lo: 0.0, hi: h, win: false } }
+priv fn window(a: f32, b: f32, lo: f32, hi: f32) -> Hole { Hole { a, b, lo, hi, win: true } }
+
+/// What one side of a wall is covered with. `dado` adds wood panelling to waist height.
+@derive(Copy)
+pub struct Side { mat: f32, dado: bool }
+priv fn sd(mat: f32, dado: bool) -> Side { Side { mat, dado } }
+
+pub fn House.solid(mut h: House, b: Box3) { h.solids.push(Solid { b }) }
+pub fn House.low(mut h: House, b: Box3) { h.solids.push(Solid { b, tall: false }) }
+pub fn House.block(mut h: House, b: Box3, mat: f32) {
+    h.mesh.cube(b, mat)
+    h.solids.push(Solid { b, tall: b.hi.y - b.lo.y > 1.3 })
+}
+
+/// A box measured along a wall: `a` runs with it, `c` across it. Axis 0 walls run along x.
+pub fn abox(axis: u32, a0: f32, a1: f32, y0: f32, y1: f32, c0: f32, c1: f32) -> Box3 {
+    if axis == 0 { bx(a0, y0, c0, a1, y1, c1) } else { bx(c0, y0, a0, c1, y1, a1) }
+}
+
+/// A wall with holes in it. `lo` covers the side facing -x/-z, `hi` the other.
+pub fn House.wall(mut h: House, axis: u32, c: f32, a0: f32, a1: f32, y0: f32, y1: f32, holes: [Hole], lo: Side, hi: Side) {
+    let at: f32 = a0
+    for q in holes {
+        h.wall_run(axis, c, at, q.a, y0, y1, y0, lo, hi)
+        if q.lo > 0.0 { h.wall_run(axis, c, q.a, q.b, y0, y0 + q.lo, y0, lo, hi) }
+        h.wall_run(axis, c, q.a, q.b, y0 + q.hi, y1, y0, lo, hi)
+        h.trim(axis, c, y0, q)
+        at = q.b
+    }
+    h.wall_run(axis, c, at, a1, y0, y1, y0, lo, hi)
+}
+
+pub fn House.wall_run(mut h: House, axis: u32, c: f32, a0: f32, a1: f32, y0: f32, y1: f32, base: f32, lo: Side, hi: Side) {
+    if a1 - a0 < 0.01 || y1 - y0 < 0.01 { return }
+    let b = abox(axis, a0, a1, y0, y1, c - 0.1, c + 0.1)
+    if axis == 0 {
+        h.mesh.cube6(b, [WOOD, WOOD, WOOD, WOOD, lo.mat, hi.mat])
+    } else {
+        h.mesh.cube6(b, [lo.mat, hi.mat, WOOD, WOOD, WOOD, WOOD])
+    }
+    h.solids.push(Solid { b })
+    for side in 0u32..2u32 {
+        let s = if side == 0 { lo } else { hi }
+        let d: f32 = if side == 0 { -1.0 } else { 1.0 }
+        if s.mat >= BRICK && s.mat < RUG { continue }
+        if y0 > base + 0.3 { continue }
+        // skirting, then panelling with a rail on top
+        h.mesh.cube(abox(axis, a0, a1, y0, minf(y0 + 0.16, y1), c + d * 0.1, c + d * 0.125), WOOD)
+        if s.dado {
+            let ht = minf(y0 + 0.95, y1)
+            h.mesh.cube(abox(axis, a0, a1, y0, ht, c + d * 0.1, c + d * 0.112), WOOD)
+            if ht > y0 + 0.9 {
+                h.mesh.cube(abox(axis, a0, a1, ht, ht + 0.05, c + d * 0.1, c + d * 0.14), WOOD)
+                let n = std.f32.floor((a1 - a0) / 0.55)
+                let k: f32 = 0.0
+                while k <= n {
+                    let x = mixf(a0 + 0.04, a1 - 0.04, if n > 0.0 { k / n } else { 0.0 })
+                    h.mesh.cube(abox(axis, x - 0.04, x + 0.04, y0 + 0.16, ht, c + d * 0.11, c + d * 0.124), WOOD)
+                    k += 1.0
+                }
+            }
+        }
+    }
+}
+
+/// Door frames, sills, glazing bars and panes.
+pub fn House.trim(mut h: House, axis: u32, c: f32, y0: f32, q: Hole) {
+    let lo = y0 + q.lo
+    let hi = y0 + q.hi
+    h.mesh.cube(abox(axis, q.a - 0.1, q.a, y0, hi + 0.1, c - 0.13, c + 0.13), WOOD)
+    h.mesh.cube(abox(axis, q.b, q.b + 0.1, y0 + q.lo, hi + 0.1, c - 0.13, c + 0.13), WOOD)
+    h.mesh.cube(abox(axis, q.a - 0.1, q.b + 0.1, hi, hi + 0.12, c - 0.14, c + 0.14), WOOD)
+    if !q.win { return }
+    h.solids.push(Solid { b: abox(axis, q.a, q.b, lo, hi, c - 0.1, c + 0.1), tall: false })
+    h.mesh.cube(abox(axis, q.a - 0.12, q.b + 0.12, lo - 0.05, lo, c - 0.18, c + 0.18), WOOD)
+    let n: f32 = std.f32.ceil((q.b - q.a) / 0.5)
+    let i: f32 = 1.0
+    while i < n {
+        let x = mixf(q.a, q.b, i / n)
+        h.mesh.cube(abox(axis, x - 0.02, x + 0.02, lo, hi, c - 0.03, c + 0.03), WOOD)
+        i += 1.0
+    }
+    let rows: f32 = std.f32.ceil((hi - lo) / 0.6)
+    let j: f32 = 1.0
+    while j < rows {
+        let y = mixf(lo, hi, j / rows)
+        h.mesh.cube(abox(axis, q.a, q.b, y - 0.02, y + 0.02, c - 0.03, c + 0.03), WOOD)
+        j += 1.0
+    }
+}
+
+/// Glass goes in its own run so moonlight can pass through it.
+pub fn House.pane(mut h: House, axis: u32, c: f32, y0: f32, q: Hole) {
+    h.mesh.cube(abox(axis, q.a, q.b, y0 + q.lo, y0 + q.hi, c - 0.006, c + 0.006), WINDOW)
+}
+
+pub fn House.door(mut h: House, axis: u32, c: f32, a: f32, b: f32, y: f32, ht: f32) {
+    let w = b - a
+    h.mesh.begin()
+    let t: f32 = 0.025
+    h.mesh.cube(bx(0.01, 0.01, -t, w - 0.01, ht - 0.01, t), WOOD)
+    for s in 0u32..2u32 {
+        let z: f32 = if s == 0 { t } else { -t - 0.012 }
+        // stiles and rails standing proud make the panels read as recessed
+        h.mesh.cube(bx(0.01, 0.01, z, 0.13, ht - 0.01, z + 0.012), WOOD)
+        h.mesh.cube(bx(w - 0.13, 0.01, z, w - 0.01, ht - 0.01, z + 0.012), WOOD)
+        h.mesh.cube(bx(w * 0.5 - 0.05, 0.01, z, w * 0.5 + 0.05, ht - 0.01, z + 0.012), WOOD)
+        h.mesh.cube(bx(0.13, 0.01, z, w - 0.13, 0.22, z + 0.012), WOOD)
+        h.mesh.cube(bx(0.13, ht * 0.42, z, w - 0.13, ht * 0.42 + 0.14, z + 0.012), WOOD)
+        h.mesh.cube(bx(0.13, ht - 0.14, z, w - 0.13, ht - 0.01, z + 0.012), WOOD)
+        let kz: f32 = if s == 0 { 0.075 } else { -0.075 }
+        h.mesh.rod(v3(w - 0.08, ht * 0.46, 0.0), v3(w - 0.08, ht * 0.46, kz), 0.012, 0.012, 8, BRASS)
+        h.mesh.lathe(v3(w - 0.08, ht * 0.46 - 0.032, kz), [0.0, 0.0, 0.026, 0.012, 0.034, 0.032, 0.026, 0.052, 0.0, 0.064], 12, BRASS)
+    }
+    let part = h.mesh.end()
+    let hole = abox(axis, a, b, y, y + ht, c - 0.06, c + 0.06)
+    let hinge = if axis == 0 { v3(a, y, c) } else { v3(c, y, a) }
+    h.doors.push(Door { hinge, base: if axis == 0 { 0.0 } else { -PI / 2.0 }, w, h: ht, hole, part })
+}
+
+pub fn House.slab(mut h: House, x0: f32, z0: f32, x1: f32, z1: f32, y0: f32, y1: f32, over: f32, under: f32) {
+    let b = bx(x0, y0, z0, x1, y1, z1)
+    h.mesh.cube6(b, [WOOD, WOOD, under, over, WOOD, WOOD])
+    h.solids.push(Solid { b })
+}
+
+pub fn House.lamp(mut h: House, p: V3, c: V3, r: f32, k: f32, flame: bool) {
+    h.lamps.push(Lamp { p, c, r, k, flame, seed: h.lamps.len().to_f32() * 17.3 })
+}
+
+/// A candle in a brass holder. Returns where its flame sits.
+pub fn House.candle(mut h: House, p: V3) -> V3 {
+    h.mesh.lathe(p, [0.0, 0.0, 0.06, 0.0, 0.062, 0.012, 0.02, 0.018, 0.016, 0.05, 0.026, 0.06, 0.0, 0.062], 14, BRASS)
+    h.mesh.lathe(p.add(v3(0.0, 0.055, 0.0)), [0.017, 0.0, 0.018, 0.09, 0.013, 0.1, 0.0, 0.097], 10, PORCELAIN)
+    p.add(v3(0.0, 0.18, 0.0))
+}
+
+pub fn House.legs(mut h: House, b: Box3, top: f32, r: f32) {
+    for i in 0u32..4u32 {
+        let x = if i % 2 == 0 { b.lo.x + r * 2.0 } else { b.hi.x - r * 2.0 }
+        let z = if i < 2 { b.lo.z + r * 2.0 } else { b.hi.z - r * 2.0 }
+        h.mesh.lathe(v3(x, b.lo.y, z), [r * 0.6, 0.0, r, 0.04, r * 0.7, 0.1, r * 1.2, top * 0.5, r * 0.8, top * 0.8, r * 1.2, top], 8, WOOD)
+    }
+}
+
+pub fn House.table(mut h: House, b: Box3) {
+    let t = b.hi.y - b.lo.y - 0.05
+    h.mesh.cube(bx(b.lo.x, b.hi.y - 0.045, b.lo.z, b.hi.x, b.hi.y, b.hi.z), WOOD)
+    h.mesh.cube(bx(b.lo.x + 0.05, b.hi.y - 0.14, b.lo.z + 0.05, b.hi.x - 0.05, b.hi.y - 0.045, b.hi.z - 0.05), WOOD)
+    h.legs(b, t - 0.08, 0.035)
+    h.low(b)
+}
+
+/// Turns a rectangle of plain boxes into drawers with brass pulls, facing -z, +z, -x or +x.
+pub fn House.chest(mut h: House, b: Box3, rows: u32, facing: u32) {
+    h.block(b, WOOD)
+    h.mesh.cube(bx(b.lo.x - 0.03, b.hi.y, b.lo.z - 0.03, b.hi.x + 0.03, b.hi.y + 0.03, b.hi.z + 0.03), WOOD)
+    let ht = (b.hi.y - b.lo.y - 0.1) / rows.to_f32()
+    for i in 0u32..rows {
+        let y = b.lo.y + 0.06 + i.to_f32() * ht
+        let g: f32 = 0.04
+        let d = match facing {
+            0 => bx(b.lo.x + g, y, b.lo.z - 0.015, b.hi.x - g, y + ht - 0.03, b.lo.z),
+            1 => bx(b.lo.x + g, y, b.hi.z, b.hi.x - g, y + ht - 0.03, b.hi.z + 0.015),
+            2 => bx(b.lo.x - 0.015, y, b.lo.z + g, b.lo.x, y + ht - 0.03, b.hi.z - g),
+            _ => bx(b.hi.x, y, b.lo.z + g, b.hi.x + 0.015, y + ht - 0.03, b.hi.z - g),
+        }
+        h.mesh.cube(d, WOOD)
+        let c = d.lo.mix(d.hi, 0.5)
+        let r: f32 = 0.022
+        h.mesh.cube(bx(c.x - r, c.y - r, c.z - r, c.x + r, c.y + r, c.z + r), BRASS)
+    }
+}
+
+/// Slatted wardrobe you can hide in. `facing` as for chests.
+pub fn House.wardrobe(mut h: House, b: Box3, facing: u32) {
+    let t: f32 = 0.03
+    h.mesh.cube(bx(b.lo.x - 0.03, b.hi.y - 0.06, b.lo.z - 0.03, b.hi.x + 0.03, b.hi.y + 0.03, b.hi.z + 0.03), WOOD)
+    h.mesh.cube(bx(b.lo.x, b.lo.y, b.lo.z, b.hi.x, b.lo.y + 0.08, b.hi.z), WOOD)
+    let alongx = facing < 2
+    if alongx {
+        h.mesh.cube(bx(b.lo.x, b.lo.y, b.lo.z, b.lo.x + t, b.hi.y, b.hi.z), WOOD)
+        h.mesh.cube(bx(b.hi.x - t, b.lo.y, b.lo.z, b.hi.x, b.hi.y, b.hi.z), WOOD)
+    } else {
+        h.mesh.cube(bx(b.lo.x, b.lo.y, b.lo.z, b.hi.x, b.hi.y, b.lo.z + t), WOOD)
+        h.mesh.cube(bx(b.lo.x, b.lo.y, b.hi.z - t, b.hi.x, b.hi.y, b.hi.z), WOOD)
+    }
+    let a0 = if alongx { b.lo.x } else { b.lo.z }
+    let a1 = if alongx { b.hi.x } else { b.hi.z }
+    let axis: u32 = if alongx { 0 } else { 1 }
+    let front = match facing { 0 => b.lo.z, 1 => b.hi.z - t, 2 => b.lo.x, _ => b.hi.x - t }
+    let back = match facing { 0 => b.hi.z - t, 1 => b.lo.z, 2 => b.hi.x - t, _ => b.lo.x }
+    h.mesh.cube(abox(axis, a0, a1, b.lo.y, b.hi.y, back, back + t), WOOD)
+    let mid = (a0 + a1) * 0.5
+    for k in 0u32..2u32 {
+        let l = if k == 0 { a0 + 0.02 } else { mid + 0.004 }
+        let r = if k == 0 { mid - 0.004 } else { a1 - 0.02 }
+        h.mesh.cube(abox(axis, l, l + 0.07, b.lo.y + 0.08, b.hi.y - 0.06, front, front + t), WOOD)
+        h.mesh.cube(abox(axis, r - 0.07, r, b.lo.y + 0.08, b.hi.y - 0.06, front, front + t), WOOD)
+        h.mesh.cube(abox(axis, l, r, b.lo.y + 0.08, b.lo.y + 0.95, front, front + t), WOOD)
+        h.mesh.cube(abox(axis, l, r, b.hi.y - 0.18, b.hi.y - 0.06, front, front + t), WOOD)
+        // the slats you'll be looking through
+        let y = b.lo.y + 0.99
+        while y < b.hi.y - 0.2 {
+            h.mesh.cube(abox(axis, l + 0.07, r - 0.07, y, y + 0.034, front + 0.004, front + 0.026), WOOD)
+            y += 0.066
+        }
+        let kx = if k == 0 { r - 0.035 } else { l + 0.035 }
+        let kf = match facing { 0 | 2 => front - 0.02, _ => front + t + 0.02 }
+        h.mesh.cube(abox(axis, kx - 0.014, kx + 0.014, b.lo.y + 1.02, b.lo.y + 1.1, kf - 0.014, kf + 0.014), BRASS)
+    }
+    h.solid(b)
+}
+
+pub fn House.bed(mut h: House, b: Box3, head_low: bool) {
+    // headboard at the low-z end when head_low
+    let y = b.lo.y
+    let hz = if head_low { b.lo.z } else { b.hi.z }
+    let fz = if head_low { b.hi.z } else { b.lo.z }
+    let s: f32 = if head_low { 1.0 } else { -1.0 }
+    h.mesh.cube(bx(b.lo.x, y, hz, b.hi.x, y + 1.25, hz + s * 0.06), WOOD)
+    h.mesh.cube(bx(b.lo.x, y, fz, b.hi.x, y + 0.7, fz - s * 0.06), WOOD)
+    h.mesh.cube(bx(b.lo.x + 0.02, y + 0.2, b.lo.z, b.hi.x - 0.02, y + 0.34, b.hi.z), WOOD)
+    h.mesh.cube(bx(b.lo.x + 0.04, y + 0.34, b.lo.z + 0.07, b.hi.x - 0.04, y + 0.55, b.hi.z - 0.07), CLOTH)
+    h.mesh.cube(bx(b.lo.x - 0.01, y + 0.25, b.lo.z + 0.5, b.hi.x + 0.01, y + 0.58, b.hi.z - 0.08), CLOTH)
+    h.mesh.cube(bx(b.lo.x + 0.15, y + 0.55, hz + s * 0.1, b.hi.x - 0.15, y + 0.67, hz + s * 0.45), CLOTH)
+    for i in 0u32..4u32 {
+        let x = if i % 2 == 0 { b.lo.x } else { b.hi.x }
+        let z = if i < 2 { b.lo.z } else { b.hi.z }
+        h.mesh.lathe(v3(x, y, z), [0.04, 0.0, 0.03, 0.2, 0.045, 0.8, 0.03, 1.3, 0.05, 1.36, 0.0, 1.42], 10, WOOD)
+    }
+    h.low(bx(b.lo.x, y, b.lo.z, b.hi.x, y + 0.6, b.hi.z))
+}
+
+pub fn House.books(mut h: House, x0: f32, x1: f32, y: f32, z0: f32, z1: f32, axis: u32) {
+    let at: f32 = x0
+    while at < x1 - 0.06 {
+        let w = h.rng.range(0.02, 0.055)
+        let ht = h.rng.range(0.19, 0.29)
+        let dp = h.rng.range(0.7, 0.96)
+        if h.rng.chance(0.9) {
+            h.mesh.tint = h.rng.next()
+            h.mesh.cube(abox(axis, at, at + w, y, y + ht, z0, mixf(z0, z1, dp)), BOOK)
+        }
+        at += w + 0.002
+    }
+    h.mesh.tint = 0.0
+}
+
+/// `c` is the wall line it stands against, `d` which way it sticks out.
+pub fn House.bookcase(mut h: House, axis: u32, a0: f32, a1: f32, c: f32, d: f32, y: f32, ht: f32) {
+    let dp: f32 = 0.32 * d
+    h.solid(abox(axis, a0, a1, y, y + ht, c, c + dp))
+    h.mesh.cube(abox(axis, a0, a0 + 0.04, y, y + ht, c, c + dp), WOOD)
+    h.mesh.cube(abox(axis, a1 - 0.04, a1, y, y + ht, c, c + dp), WOOD)
+    h.mesh.cube(abox(axis, a0, a1, y, y + ht, c, c + dp * 0.08), WOOD)
+    h.mesh.cube(abox(axis, a0 - 0.03, a1 + 0.03, y + ht, y + ht + 0.07, c, c + dp * 1.1), WOOD)
+    let s: f32 = 0.08
+    while s < ht - 0.25 {
+        h.mesh.cube(abox(axis, a0, a1, y + s - 0.03, y + s, c, c + dp), WOOD)
+        h.books(a0 + 0.05, a1 - 0.05, y + s, c + dp * 0.1, c + dp, axis)
+        s += 0.36
+    }
+}
+
+pub fn House.picture(mut h: House, c: V3, n: V3, w: f32, ht: f32, layer: f32, alt: f32) {
+    let r = v3(0.0, 1.0, 0.0).cross(n)
+    let axis: u32 = if absf(n.x) > 0.5 { 1 } else { 0 }
+    let d: f32 = if n.x + n.z > 0.0 { 1.0 } else { -1.0 }
+    let a = if axis == 0 { c.x } else { c.z }
+    let k = if axis == 0 { c.z } else { c.x }
+    let f: f32 = 0.07
+    h.mesh.cube(abox(axis, a - w / 2.0 - f, a - w / 2.0, c.y - ht / 2.0 - f, c.y + ht / 2.0 + f, k, k + d * 0.05), BRASS)
+    h.mesh.cube(abox(axis, a + w / 2.0, a + w / 2.0 + f, c.y - ht / 2.0 - f, c.y + ht / 2.0 + f, k, k + d * 0.05), BRASS)
+    h.mesh.cube(abox(axis, a - w / 2.0, a + w / 2.0, c.y + ht / 2.0, c.y + ht / 2.0 + f, k, k + d * 0.05), BRASS)
+    h.mesh.cube(abox(axis, a - w / 2.0, a + w / 2.0, c.y - ht / 2.0 - f, c.y - ht / 2.0, k, k + d * 0.05), BRASS)
+    let m = M4 { x: r.mul(w), y: v3(0.0, ht, 0.0), z: n, t: c.add(n.mul(0.025)) }
+    h.pics.push(Pic { m, layer, alt, c, n })
+}
+
+pub fn House.shell(mut h: House) {
+    let paper = sd(PAPER, true)
+    let plain = sd(PLASTER, false)
+    let nursery = sd(NURSERY, false)
+    let tile = sd(TILES, false)
+    let brick = sd(BRICK, false)
+    let bare = sd(PAPER, false)
+
+    // ground
+    h.wall(0, 9.1, -3.1, 3.1, 0.0, UP, [window(-2.4, -1.4, 0.9, 2.4), way(-0.7, 0.7, 2.3), window(1.4, 2.4, 0.9, 2.4)], paper, plain)
+    h.wall(0, 9.1, -3.1, 3.1, UP, TOP, [window(-1.3, 1.3, 0.3, 2.3)], bare, plain)
+    h.wall(1, -3.1, -6.3, -0.1, 0.0, UP, [], plain, plain)
+    h.wall(1, -3.1, -0.1, 9.2, 0.0, UP, [way(6.9, 7.9, 2.15)], paper, paper)
+    h.wall(1, 3.1, -6.3, -0.1, 0.0, UP, [way(-4.5, -3.6, 2.1)], plain, brick)
+    h.wall(1, 3.1, -0.1, 9.2, 0.0, UP, [way(5.5, 6.5, 2.15)], paper, bare)
+    h.wall(0, -0.1, -3.1, 3.1, 0.0, UP, [way(0.6, 1.6, 2.15)], plain, paper)
+    h.wall(0, -6.3, -3.2, 3.2, 0.0, UP, [window(-1.6, 0.4, 1.05, 2.3)], plain, plain)
+    h.wall(0, 2.9, 3.1, 8.4, 0.0, UP, [], plain, bare)
+    h.wall(1, 8.3, 2.8, 9.2, 0.0, UP, [window(5.2, 6.8, 0.9, 2.5)], bare, plain)
+    h.wall(0, 9.1, 3.1, 8.4, 0.0, UP, [window(5.0, 6.6, 0.9, 2.5)], bare, plain)
+    h.wall(0, 1.9, -9.4, -3.1, 0.0, UP, [], plain, paper)
+    h.wall(1, -9.3, 1.8, 9.2, 0.0, UP, [window(3.6, 5.2, 0.8, 2.5)], plain, paper)
+    h.wall(0, 9.1, -9.4, -3.1, 0.0, UP, [window(-7.4, -5.2, 0.8, 2.5)], paper, plain)
+
+    // cellar stairs
+    h.wall(0, -4.7, 3.0, 8.2, -3.5, 2.6, [], brick, brick)
+    h.wall(0, -3.4, 3.0, 8.2, -3.5, 2.6, [], brick, brick)
+    h.slab(3.0, -4.8, 8.3, -3.3, 2.5, 2.7, PLASTER, PLASTER)
+
+    // upstairs
+    h.wall(0, -1.3, -9.4, 8.4, UP, TOP, [way(0.0, 0.9, 2.1)], tile, paper)
+    h.wall(0, 0.9, -9.4, -3.0, UP, TOP, [way(-6.7, -5.8, 2.1)], paper, bare)
+    h.wall(0, 0.9, 3.0, 8.4, UP, TOP, [way(5.2, 6.1, 2.1)], paper, nursery)
+    h.wall(1, 8.3, -1.4, 1.0, UP, TOP, [window(-0.75, 0.35, 0.75, 2.3)], paper, plain)
+    h.wall(1, -9.3, -1.4, 1.0, UP, TOP, [], plain, paper)
+    h.wall(1, -3.1, 0.8, 9.2, UP, TOP, [], bare, paper)
+    h.wall(1, 3.1, 0.8, 9.2, UP, TOP, [], paper, nursery)
+    h.wall(1, -9.3, 0.9, 7.2, UP, TOP, [window(3.4, 4.8, 0.8, 2.2)], plain, bare)
+    h.wall(0, 7.1, -9.4, -3.0, UP, TOP, [window(-7.4, -5.6, 0.7, 2.3)], bare, plain)
+    h.wall(0, 6.1, 3.0, 8.4, UP, TOP, [window(5.0, 6.6, 0.7, 2.2)], nursery, plain)
+    h.wall(1, 8.3, 0.9, 6.2, UP, TOP, [window(3.0, 4.2, 0.8, 2.1)], nursery, plain)
+    h.wall(1, -2.1, -6.4, -1.2, UP, TOP, [], plain, tile)
+    h.wall(1, 2.6, -6.4, -1.2, UP, TOP, [], tile, plain)
+    h.wall(0, -6.3, -2.2, 2.7, UP, TOP, [window(1.2, 1.9, 1.2, 2.1)], plain, tile)
+
+    // cellar
+    h.wall(1, 8.1, -8.2, 0.2, -3.5, 2.6, [Hole { a: -4.6, b: -3.5, lo: 0.0, hi: 2.4, win: false }], brick, brick)
+    h.wall(0, -8.1, 8.0, 14.2, DOWN, -0.3, [], brick, brick)
+    h.wall(1, 14.1, -8.2, 0.2, DOWN, -0.3, [], brick, brick)
+    h.wall(0, 0.1, 8.0, 14.2, DOWN, -0.3, [way(10.4, 11.8, 2.1)], brick, brick)
+    h.wall(1, 10.2, 0.1, 7.1, DOWN, -0.3, [], brick, brick)
+    h.wall(1, 12.0, 0.1, 7.1, DOWN, -0.3, [], brick, brick)
+    h.wall(0, 7.1, 6.8, 15.2, DOWN, -0.3, [way(10.4, 11.8, 2.1)], brick, brick)
+    h.wall(1, 6.9, 7.0, 13.2, DOWN, -0.3, [], brick, sd(TALLY, false))
+    h.wall(1, 15.1, 7.0, 13.2, DOWN, -0.3, [], sd(TALLY, false), brick)
+    h.wall(0, 13.1, 6.8, 15.2, DOWN, -0.3, [way(10.6, 11.4, 1.05)], sd(TALLY, false), brick)
+    h.wall(1, 10.5, 13.1, 17.2, DOWN, -1.9, [], brick, brick)
+    h.wall(1, 11.5, 13.1, 17.2, DOWN, -1.9, [], brick, brick)
+    h.mesh.quad(v3(11.4, DOWN, 17.0), v3(10.6, DOWN, 17.0), v3(10.6, -1.9, 17.0), v3(11.4, -1.9, 17.0), [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0], DAWN)
+    h.solid(bx(10.5, DOWN, 17.0, 11.5, -1.9, 17.2))
+
+    // floors and ceilings
+    h.slab(-3.1, -0.1, 3.1, 9.1, -0.3, 0.0, BOARDS, PLASTER)
+    h.slab(-3.1, -6.3, 3.1, -0.1, -0.3, 0.0, TILES, PLASTER)
+    h.slab(3.1, 2.9, 8.3, 9.1, -0.3, 0.0, BOARDS, PLASTER)
+    h.slab(-9.3, 1.9, -3.1, 9.1, -0.3, 0.0, BOARDS, PLASTER)
+    h.slab(3.1, 0.9, 8.3, 9.1, 3.1, UP, BOARDS, PLASTER)
+    h.slab(-9.3, 0.9, -3.1, 9.1, 3.1, UP, BOARDS, PLASTER)
+    h.slab(-9.3, -1.3, 8.3, 0.9, 3.1, UP, BOARDS, PLASTER)
+    h.slab(-3.1, -6.3, 3.1, -1.3, 3.1, UP, TILES, PLASTER)
+    h.slab(-9.4, -6.4, 8.4, 9.2, TOP, 6.4, WOOD, PLASTER)
+    h.slab(8.0, -8.2, 14.2, 0.2, -3.5, DOWN, STONE, STONE)
+    h.slab(8.0, -8.2, 14.2, 0.2, -0.6, -0.3, STONE, BRICK)
+    h.slab(10.1, 0.0, 12.1, 7.2, -3.5, DOWN, STONE, STONE)
+    h.slab(10.1, 0.0, 12.1, 7.2, -0.95, -0.6, STONE, BRICK)
+    h.slab(6.8, 7.0, 15.2, 13.2, -3.5, DOWN, STONE, STONE)
+    h.slab(6.8, 7.0, 15.2, 13.2, -0.6, -0.3, STONE, BRICK)
+    h.slab(10.4, 13.1, 11.6, 17.2, -3.5, DOWN, STONE, STONE)
+    h.slab(10.4, 13.1, 11.6, 17.2, -1.9, -1.7, STONE, BRICK)
+
+    // the staircase, its string and its banister
+    for i in 0u32..17u32 {
+        let k = i.to_f32()
+        let z = 5.66 - k * 0.276
+        let y = (k + 1.0) * 0.2
+        h.mesh.cube(bx(-3.0, y - 0.04, z - 0.276, -1.58, y, z + 0.03), WOOD)
+        h.mesh.cube(bx(-3.0, y - 0.2, z - 0.276, -1.6, y - 0.04, z), BOARDS)
+        h.solids.push(Solid { b: bx(-3.0, 0.0, z - 0.276, -1.6, y, z), tall: false })
+        h.solids.push(Solid { b: bx(-1.64, y, z - 0.276, -1.58, y + 0.95, z), tall: false })
+        h.mesh.cube(bx(-1.62, 0.0, z - 0.276, -1.6, y - 0.04, z), WOOD)
+        h.mesh.lathe(v3(-1.62, y, z - 0.07), BALUSTER, 8, WOOD)
+        h.mesh.lathe(v3(-1.62, y, z - 0.2), BALUSTER, 8, WOOD)
+        // runner carpet
+        h.mesh.cube(bx(-2.7, y, z - 0.26, -1.9, y + 0.008, z + 0.035), VELVET)
+        h.mesh.cube(bx(-2.7, y - 0.2, z + 0.0, -1.9, y, z + 0.006), VELVET)
+    }
+    h.mesh.rod(v3(-1.62, 1.08, 5.66), v3(-1.62, 4.36, 0.97), 0.035, 0.035, 10, WOOD)
+    h.mesh.lathe(v3(-1.62, 0.0, 5.74), [0.075, 0.0, 0.075, 0.25, 0.05, 0.3, 0.055, 0.95, 0.08, 1.0, 0.08, 1.1, 0.04, 1.14, 0.075, 1.2, 0.07, 1.28, 0.0, 1.33], 14, WOOD)
+    h.solid(bx(-1.7, 0.0, 5.66, -1.54, 1.2, 5.82))
+    let x: f32 = -1.5
+    while x < 3.0 {
+        h.mesh.lathe(v3(x, UP, 0.95), BALUSTER, 8, WOOD)
+        x += 0.15
+    }
+    h.mesh.cube(bx(-1.62, 4.28, 0.91, 3.0, 4.35, 0.99), WOOD)
+    h.mesh.cube(bx(-1.62, UP - 0.32, 0.9, 3.0, UP, 1.0), WOOD)
+    h.solids.push(Solid { b: bx(-1.62, UP, 0.9, 3.0, 4.35, 1.0), tall: false })
+
+    // down to the cellar
+    for i in 0u32..16u32 {
+        let k = i.to_f32()
+        let a = 3.4 + k * 0.29
+        let y = -(k + 1.0) * 0.2
+        h.block(bx(a, -3.5, -4.6, a + 0.29, y, -3.5), STONE)
+    }
+    h.slab(3.0, -4.7, 3.4, -3.4, -0.3, 0.0, STONE, STONE)
+
+    // glass last of all; see `pane`
+    h.mesh.begin()
+    h.pane(0, 9.1, 0.0, window(-2.4, -1.4, 0.9, 2.4))
+    h.pane(0, 9.1, 0.0, window(1.4, 2.4, 0.9, 2.4))
+    h.pane(0, 9.1, UP, window(-1.3, 1.3, 0.3, 2.3))
+    h.pane(0, -6.3, 0.0, window(-1.6, 0.4, 1.05, 2.3))
+    h.pane(1, 8.3, 0.0, window(5.2, 6.8, 0.9, 2.5))
+    h.pane(0, 9.1, 0.0, window(5.0, 6.6, 0.9, 2.5))
+    h.pane(1, -9.3, 0.0, window(3.6, 5.2, 0.8, 2.5))
+    h.pane(0, 9.1, 0.0, window(-7.4, -5.2, 0.8, 2.5))
+    h.pane(1, 8.3, UP, window(-0.75, 0.35, 0.75, 2.3))
+    h.pane(1, -9.3, UP, window(3.4, 4.8, 0.8, 2.2))
+    h.pane(0, 7.1, UP, window(-7.4, -5.6, 0.7, 2.3))
+    h.pane(0, 6.1, UP, window(5.0, 6.6, 0.7, 2.2))
+    h.pane(1, 8.3, UP, window(3.0, 4.2, 0.8, 2.1))
+    h.pane(0, -6.3, UP, window(1.2, 1.9, 1.2, 2.1))
+    h.props.glass = h.mesh.end()
+}
+
+const BALUSTER: [f32; 14] = [0.022, 0.0, 0.022, 0.12, 0.012, 0.16, 0.024, 0.4, 0.013, 0.7, 0.022, 0.78, 0.02, 0.92]
+
+test "every room has a floor and a way in" {
+    let h = House.build()
+    assert h.doors.len() == 9
+    assert h.lamps.len() == 14
+    for r in h.rooms {
+        let c = r.b.lo.mix(r.b.hi, 0.5)
+        let floor: f32 = -100.0
+        for s in h.solids {
+            if s.b.lo.x < c.x && s.b.hi.x > c.x && s.b.lo.z < c.z && s.b.hi.z > c.z && s.b.hi.y <= c.y + 0.1 {
+                floor = maxf(floor, s.b.hi.y)
+            }
+        }
+        assert floor > r.b.lo.y - 3.3
+    }
+}

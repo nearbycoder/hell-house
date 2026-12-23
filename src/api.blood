@@ -1,0 +1,142 @@
+namespace hh;
+
+// The whole surface the page sees. The game lives in one box; every call borrows it.
+
+pub struct World { game: Game, frame: Frame = Frame {}, last: Input = Input {} }
+
+@export("hh_new")
+pub fn hh_new() -> u64 { std.hot.box_new<World>(World { game: Game.new() }) }
+
+/// Vertex floats, so the page can size its buffer.
+@export("hh_mesh_len")
+pub fn hh_mesh_len(h: u64) -> u32 {
+    let .Some(w) = std.hot.try_box_take<World>(h) else { return 0u32 }
+    defer { std.hot.box_put<World>(h, move w) }
+    w.game.h.mesh.data.len().to_u32()
+}
+@export("hh_mesh")
+pub fn hh_mesh(h: u64, mut out: [f32]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<World>(h) else { return 0u32 }
+    defer { std.hot.box_put<World>(h, move w) }
+    copy_out(w.game.h.mesh.data, mut out)
+}
+/// Advance widths for both faces, 96 each.
+@export("hh_font")
+pub fn hh_font(h: u64, adv: [f32]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<World>(h) else { return 0u32 }
+    defer { std.hot.box_put<World>(h, move w) }
+    w.game.u.adv.clear()
+    for v in adv { w.game.u.adv.push(v) }
+    w.game.u.adv.len().to_u32()
+}
+@export("hh_options")
+pub fn hh_options(h: u64, volume: f32, sens: f32, calm: bool, hunted: bool) -> u32 {
+    let .Some(w) = std.hot.try_box_take<World>(h) else { return 0u32 }
+    defer { std.hot.box_put<World>(h, move w) }
+    w.game.opts = Opts { sens: clampf(sens, 0.2, 3.0), volume: sat(volume), calm, hunted }
+    1u32
+}
+
+/// One step. `inp` is described in docs/play/host.js. Returns the number of draws.
+@export("hh_step")
+pub fn hh_step(h: u64, dt: f32, inp: [f32]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<World>(h) else { return 0u32 }
+    defer { std.hot.box_put<World>(h, move w) }
+    if inp.len() < 20 { return 0u32 }
+    w.game.u.w = maxf(1.0, inp[12])
+    w.game.u.h = maxf(1.0, inp[13])
+    w.game.hour = inp[14]
+    w.game.minute = inp[15]
+    let i = Input {
+        mx: inp[0], mz: inp[1], lx: inp[2], ly: inp[3]
+        run: inp[4] > 0.5, crouch: inp[5] > 0.5, use_it: inp[6] > 0.5, torch: inp[7] > 0.5
+        esc: inp[8] > 0.5, click: inp[9] > 0.5, px: inp[10], py: inp[11], back: inp[16] > 0.5
+    }
+    w.game.tick(i, clampf(dt, 0.0, 0.05))
+    w.game.hud(i)
+    w.game.frame(mut w.frame)
+    (w.frame.draws.len() / 12).to_u32()
+}
+/// 0 globals, 1 matrices, 2 draws, 3 lights, 4 glyphs, 5 sound events, 6 loops. Returns floats written.
+@export("hh_read")
+pub fn hh_read(h: u64, which: u32, mut out: [f32]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<World>(h) else { return 0u32 }
+    defer { std.hot.box_put<World>(h, move w) }
+    match which {
+        0 => copy_out(w.frame.g, mut out)
+        1 => copy_out(w.frame.mats, mut out)
+        2 => copy_out(w.frame.draws, mut out)
+        3 => copy_out(w.frame.lights, mut out)
+        4 => copy_out(w.game.u.q, mut out)
+        5 => {
+            let n = copy_out(w.game.ev, mut out)
+            w.game.ev.clear()
+            n
+        }
+        6 => {
+            let n: u64 = 0
+            while n < 104 && n < out.len() {
+                out[n] = w.game.loops[n]
+                n += 1
+            }
+            n.to_u32()
+        }
+        _ => 0u32
+    }
+}
+/// The words on screen, for screen readers: 0 caption, 1 objective, 2 prompt.
+@export("hh_text")
+pub fn hh_text(h: u64, which: u32, mut out: [u8]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<World>(h) else { return 0u32 }
+    defer { std.hot.box_put<World>(h, move w) }
+    let s = match which {
+        0 => w.game.caption()
+        1 => w.game.goal.clone()
+        _ => if w.game.beat == Beat.Choice && w.game.step == 1 { "Press E to answer, or say nothing" } else { w.game.prompt() }
+    }
+    let n: u64 = 0
+    while n < s.len() && n < out.len() {
+        out[n] = s.byte(n)
+        n += 1
+    }
+    n.to_u32()
+}
+/// For screenshots and testing: jump to a beat, standing somewhere.
+@export("hh_warp")
+pub fn hh_warp(h: u64, beat: u32, x: f32, y: f32, z: f32, yaw: f32, pitch: f32) -> u32 {
+    let .Some(w) = std.hot.try_box_take<World>(h) else { return 0u32 }
+    defer { std.hot.box_put<World>(h, move w) }
+    w.game.warp(beat, v3(x, y, z), yaw, pitch)
+    1u32
+}
+
+priv fn copy_out(v: Vec<f32>, mut out: [f32]) -> u32 {
+    let n = if v.len() < out.len() { v.len() } else { out.len() }
+    for i in 0u64..n { out[i] = v[i] }
+    n.to_u32()
+}
+
+pub fn Game.warp(mut g: Game, beat: u32, p: V3, yaw: f32, pitch: f32) {
+    let list: [Beat; 22] = [.Title, .Prologue, .Arrive, .Torch, .Ringing, .Speak1, .Tape1, .Up, .Bath, .Mirror, .Nora, .Key, .Hide, .Roam, .Cellar, .Furnace, .LastCall, .Choice, .Silent, .Out, .Spoke, .Credits]
+    if beat >= 22 { return }
+    g.reset()
+    let b = list[beat.to_u64()]
+    g.go(b)
+    g.me.p = p
+    g.me.yaw = yaw
+    g.me.pitch = pitch
+    g.me.torch = after(b, Beat.Ringing)
+    g.me.lit = g.me.torch
+    g.fade = 0.0
+    g.fade_to = 0.0
+    if after(b, Beat.Bath) { g.keep.tape2 = true }
+    if after(b, Beat.Nora) { g.keep.nora_key = true }
+    if after(b, Beat.Key) { g.h.doors[D_NORA].locked = false }
+    if after(b, Beat.Hide) { g.keep.cellar_key = true }
+    if b == Beat.Bath { g.h.lamps[L_BATH].to = 1.0 }
+    if after(b, Beat.Bath) { g.keep.balcony = true }
+    if b == Beat.Roam {
+        g.place(.Wander, g.h.nav[21], 0.0)
+        g.it.grace = 5.0
+    }
+}

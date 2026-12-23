@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hell House, a horror game in your browser</title>
+<meta name="description" content="Your sister disappeared when you were nine. Last night she telephoned. Hell House is a free, open source first-person horror game that runs in your browser.">
+<meta name="theme-color" content="#050404">
+<meta property="og:title" content="Hell House">
+<meta property="og:description" content="Your sister disappeared when you were nine. Last night she telephoned. A free horror game that runs in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://nearbycoder.github.io/hell-house/">
+<meta property="og:image" content="https://nearbycoder.github.io/hell-house/site/card.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/title.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site/site.css">
+</head>
+<body>
+
+<header id="walk">
+  <div class="stage">
+    <canvas id="film" role="img" aria-label="A dark upstairs corridor lit by a torch. Something tall, in a long pale dress, is standing at the far end."></canvas>
+    <img id="still" src="site/walk/06.webp" alt="" width="1600" height="900" fetchpriority="high">
+    <div class="title">
+      <h1>Hell House</h1>
+      <p>Your sister disappeared when you were nine.<br>Last night, she telephoned.</p>
+      <p class="acts"><a class="go" href="play/">Go inside</a><button id="hear" type="button" aria-pressed="false">Turn the sound on</button></p>
+    </div>
+    <p class="line" style="--at:.24">It has no voice of its own.</p>
+    <p class="line" style="--at:.42">So it borrows.</p>
+    <p class="line" style="--at:.6">When it asks you something,</p>
+    <p class="line" style="--at:.76">don’t answer.</p>
+  </div>
+</header>
+
+<main>
+  <section class="text">
+    <h2>You were playing hide and seek.</h2>
+    <p>You counted to forty, and then you stopped. That was thirty years ago. Nora was seven, and nobody ever found her.</p>
+    <p>Now the telephone rings in a house where the line was cut off long ago, and she’s on the other end, and she’s still seven. She says you stopped counting.</p>
+    <p>So you drive back in the rain, and the front door is already open.</p>
+  </section>
+
+  <section class="tapes" aria-labelledby="tapes-h">
+    <h2 id="tapes-h">Things it has said</h2>
+    <ol>
+      <li><button type="button" data-v="v_ph_nora1" aria-label="Play Nora, on the telephone"></button><div><h3>Nora, on the telephone</h3><p>“You came back. Come upstairs, Ellis. I found the best hiding place.”</p></div></li>
+      <li><button type="button" data-v="v_tape1" aria-label="Play your father, tape one"></button><div><h3>Your father, tape one</h3><p>“The house has begun to use our voices. It has none of its own, you see. It borrows. This morning I heard my wife call to me from the cellar. She was standing beside me at the time.”</p></div></li>
+      <li><button type="button" data-v="v_h_borrow2" aria-label="Play your mother, outside the wardrobe"></button><div><h3>Your mother, outside the wardrobe</h3><p>“There’s nobody in the wardrobe, darling. Is there?”</p></div></li>
+      <li><button type="button" data-v="v_count" aria-label="Play somebody, in the pipes"></button><div><h3>Somebody, in the pipes</h3><p>“Thirty-one. Thirty-two. Thirty-three.”</p></div></li>
+    </ol>
+  </section>
+
+  <figure class="wide"><img src="site/hide.webp" width="1600" height="900" loading="lazy" alt="The view from inside a wardrobe, through the slats. Something with very long arms is standing right in front of the door."><figcaption>It’s listening for you. It hears running, doors and a careless step. Get in the wardrobe, and keep still.</figcaption></figure>
+
+  <section class="pair">
+    <img id="portrait" src="site/father.webp" data-other="site/father_x.webp" width="900" height="900" loading="lazy" alt="A cracked oil portrait of a severe, grey-bearded man in a black coat.">
+    <div>
+      <h2>The paintings change when you aren’t looking.</h2>
+      <p>Scroll away from this one and come back.</p>
+    </div>
+  </section>
+
+  <section class="pair flip">
+    <img src="site/mirror.webp" width="1200" height="900" loading="lazy" alt="A bathroom mirror. It shows the room, and something with a wide open mouth standing in it. It doesn’t show you.">
+    <div>
+      <h2>You won’t like the mirror.</h2>
+      <p>There’s one in the bathroom upstairs. Look for yourself in it.</p>
+    </div>
+  </section>
+
+  <figure class="wide"><img src="site/furnace.webp" width="1600" height="900" loading="lazy" alt="A cellar lit red by a furnace. The brick walls are covered from floor to ceiling in chalk tally marks."><figcaption>Somebody has been down here, counting.</figcaption></figure>
+
+  <section class="know">
+    <h2>Before you go in</h2>
+    <dl>
+      <div><dt>It’s free</dt><dd>It takes about twenty minutes, and there are two endings. There’s nothing to install, no account and no tracking.</dd></div>
+      <div><dt>You’ll need</dt><dd>A browser with WebGPU: a current Chrome or Edge, Safari 26 or later, or a recent Firefox. A computer with headphones is best. Phones have touch controls.</dd></div>
+      <div><dt>It contains</dt><dd>Sudden loud noises, flashing light, being chased, a child in danger, and death. You can turn the flashing down, and you can stop it from catching you, in the settings.</dd></div>
+      <div><dt>Controls</dt><dd>Mouse to look, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Shift</kbd> to run, <kbd>C</kbd> to crouch, <kbd>E</kbd> to touch, <kbd>F</kbd> for the torch. A gamepad works too.</dd></div>
+    </dl>
+  </section>
+
+  <section class="made">
+    <h2>What it’s made of</h2>
+    <p>The whole game is written in <a href="https://blood-lang.org/">Blood</a>: the house, the thing in it, how it hunts and everything it says. That compiles to a WebAssembly file smaller than most photographs. WebGPU draws it, with real shadows from every candle.</p>
+    <p>Nobody in it is real. The voices were invented by one speech model and cloned with <a href="https://huggingface.co/neuphonic/neutts-mini-1">NeuTTS Mini 1</a>. The sound effects come from MOSS-SoundEffect, and the paintings and surfaces from FLUX, all run on one laptop. The source is yours to read, change and make worse.</p>
+    <p><a href="https://github.com/nearbycoder/hell-house">Read the source on GitHub</a></p>
+  </section>
+
+  <section class="end">
+    <p>It’s ringing.</p>
+    <a class="go" href="play/">Go inside</a>
+  </section>
+</main>
+
+<footer><p>Hell House is open source under the MIT licence. Art, voices and sound effects were generated with AI models. <a href="https://github.com/nearbycoder/hell-house#credits-and-licences">Credits and licences</a></p></footer>
+<script type="module" src="site/site.js"></script>
+</body>
+</html>

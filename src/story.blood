@@ -1,0 +1,524 @@
+namespace hh;
+
+const STAIRS_TOP: V3 = V3 { x: -2.3, y: 3.4, z: 0.4 }
+
+/// The script, beat by beat.
+pub fn Game.story(mut g: Game, i: Input, dt: f32) {
+    let me = g.me.p
+    match g.beat {
+        .Title => {
+            g.dread_to = 0.3
+            // somebody is on the landing, but only while the sky is lit
+            if g.flash > 0.02 && !g.it.shown() {
+                g.place(.Still, v3(-1.75, 0.95, 4.6), 0.62)
+                g.it.tilt = 1.0
+            } else if g.flash_t <= 0.0 && g.it.shown() { g.vanish() }
+        }
+        .Prologue => {
+            g.dread_to = 0.1
+            if g.it.shown() { g.vanish() }
+            if g.at(0, 1.2) { g.snd(S_RING, 0.6) }
+            if g.at(1, 7.0) { g.snd(S_PICKUP, 0.8) }
+            if g.at(2, 8.2) { g.speak(V_P_NORA, 0.0) }
+            if g.step == 3 && g.bt > 9.0 && g.quiet() {
+                g.step = 4
+                g.speak(V_P_ELLIS1, 1.2)
+                g.speak(V_P_ELLIS2, 1.4)
+            }
+            let skip = i.use_it && g.bt > 1.0
+            if g.step == 4 && g.bt > 12.0 && g.quiet() || skip {
+                g.hush_up()
+                g.event(5.0, 0, 0.0, 0.0, me, 0.0)
+                g.go(Beat.Arrive)
+                g.me.p = v3(0.0, 0.0, 7.7)
+                g.me.yaw = 0.42
+                g.h.doors[D_FRONT].ang = 1.35
+                g.h.doors[D_FRONT].to = 1.35
+                g.black(0.0, 3.5)
+                g.flash_t = 0.0
+                g.storm = 14.0
+            }
+        }
+        .Arrive => {
+            g.dread_to = 0.2
+            if g.at(0, 4.2) { g.swing(D_FRONT, 0.0, 9.0) }
+            if g.at(1, 5.0) {
+                g.strike(0.6)
+                g.speak(V_E_DOOR, 1.2)
+            }
+            if g.step == 2 && g.bt > 6.5 && g.quiet() {
+                g.go(Beat.Torch)
+                g.set_goal("Find a light.")
+            }
+        }
+        .Torch => {}
+        .Ringing => {
+            if g.bt > 5.5 {
+                if g.step == 0 {
+                    g.step = 1
+                    g.ring = 0.0
+                    g.speak(V_E_PHONE, 3.5)
+                    g.set_goal("The telephone is ringing.")
+                }
+                g.ring -= dt
+                if g.ring <= 0.0 {
+                    g.ring = 12.5
+                    g.snd_at(S_RING, 1.0, AT_PHONE)
+                }
+                if g.bt > 95.0 && g.quiet() {
+                    // you let it ring
+                    g.go(Beat.Tape1)
+                    g.event(5.0, 0, 0.0, 0.0, me, 0.0)
+                    g.speak(V_H_RUDE, 0.6)
+                    g.set_goal("There is a tape recorder on the desk.")
+                }
+            }
+            g.dread_to = 0.32
+        }
+        .Speak1 => {
+            g.dread_to = 0.5
+            if g.step == 0 && g.bt > 1.0 && g.quiet() {
+                g.step = 1
+                g.bt = 0.0
+            }
+            if g.step == 1 {
+                if i.use_it && g.bt > 0.2 {
+                    g.step = 2
+                    g.keep.answered += 1
+                    g.speak(V_E_HELLO, 0.0)
+                    let behind = me.sub(g.fwd().mul(1.6)).add(v3(0.0, 1.7, 0.0))
+                    g.speak_at(V_H_HELLO, 1.6, behind)
+                } else if g.bt > 8.0 {
+                    g.step = 2
+                    g.speak(V_H_RUDE, 0.0)
+                }
+            }
+            if g.step == 2 && g.quiet() && g.bt > 1.0 {
+                g.snd_at(S_PICKUP, 0.6, AT_PHONE)
+                g.go(Beat.Tape1)
+                g.glitch = 0.5
+                g.set_goal("There is a tape recorder on the desk.")
+            }
+        }
+        .Tape1 => g.dread_to = 0.25
+        .Up => {
+            if g.step == 0 && g.bt > 4.0 && g.quiet() {
+                g.step = 1
+                g.bt = 0.0
+                g.snd_at(S_TAPEOFF, 0.8, AT_TAPE1)
+                g.h.lamps[L_DESK].to = 0.0
+                g.snd_at(S_BULB, 0.6, g.h.lamps[L_DESK].p)
+                g.speak_at(V_N_UP, 1.6, STAIRS_TOP.add(v3(2.0, 1.0, 0.0)))
+                g.set_goal("She is upstairs.")
+                g.keep.tv = 1
+                g.h.lamps[L_TV].to = 1.0
+                g.swing(D_PARLOUR, -1.4, 0.8)
+                g.snd_at(S_CREAK1, 0.8, v3(-3.1, 1.0, 7.4))
+            }
+            g.dread_to = 0.35
+        }
+        .Bath => {
+            g.dread_to = 0.4
+            if g.step == 0 && g.bt > 3.0 && g.quiet() {
+                g.step = 1
+                g.snd_at(S_TAPEOFF, 0.8, AT_TAPE2)
+                g.set_goal("Water is running somewhere.")
+                g.h.lamps[L_BATH].to = 1.0
+                g.swing(D_BATH, 1.3, 0.7)
+                g.h.lamps[L_PARENTS].to = 0.0
+            }
+        }
+        .Mirror => g.mirror_scene()
+        .Nora => g.dread_to = 0.35
+        .Key => {
+            g.dread_to = 0.3
+            g.lid = ease(g.lid, 1.0, 2.0, dt)
+        }
+        .Hide => g.hide_scene(dt)
+        .Roam => {
+            let c = v3(3.1, 1.0, -4.0)
+            if !g.h.doors[D_CELLAR].locked && g.me.p.y < -1.1 {
+                g.swing(D_CELLAR, 0.0, 9.0)
+                g.h.doors[D_CELLAR].locked = true
+                g.vanish()
+                g.go(Beat.Cellar)
+                g.set_goal("")
+                g.strike(0.3)
+            } else if !g.h.doors[D_CELLAR].locked && g.step < 50 && g.me.p.dist(c) < 4.0 {
+                g.step = 50
+                g.set_goal("Down.")
+            }
+        }
+        .Cellar => g.cellar_scene(dt)
+        .Furnace => {
+            g.dread_to = 0.55
+            if g.step == 0 {
+                if g.bt > 1.5 && g.quiet() {
+                    g.step = 1
+                    g.speak(V_E_TALLY, 0.4)
+                    g.set_goal("One more tape.")
+                }
+            }
+            if g.step == 2 && g.bt > 4.0 && g.quiet() {
+                g.step = 3
+                g.bt = 0.0
+                g.snd_at(S_TAPEOFF, 0.9, AT_TAPE4)
+                g.speak(V_E_NO, 1.6)
+                let behind = me.sub(g.fwd().mul(1.2)).add(v3(0.0, 1.8, 0.0))
+                g.speak_at(V_H_CAR, 1.1, behind)
+            }
+            if g.step == 3 && g.bt > 6.0 && g.quiet() {
+                g.go(Beat.LastCall)
+                g.h.lamps[L_CELLAR].to = 0.0
+            }
+        }
+        .LastCall => {
+            g.dread_to = 0.7
+            if g.bt > 2.5 {
+                g.ring -= dt
+                if g.step == 0 {
+                    g.step = 1
+                    g.ring = 0.0
+                    g.set_goal("The cord goes nowhere.")
+                }
+                if g.ring <= 0.0 {
+                    g.ring = 12.5
+                    g.snd_at(S_RING, 1.0, AT_PHONE2)
+                }
+            }
+        }
+        .Choice => g.choice_scene(i)
+        .Silent => g.silent_scene(dt)
+        .Out => {
+            g.dread_to = 0.0
+            if me.z > 15.2 && g.step == 0 {
+                g.step = 1
+                g.white = true
+                g.black(1.0, 3.0)
+                g.bt = 0.0
+            }
+            if g.step == 1 && g.bt > 5.0 { g.go(Beat.Credits) }
+        }
+        .Spoke => {
+            if g.at(0, 0.5) {
+                g.speak(V_B_NORA, 0.4)
+                g.speak(V_NA_OH, 0.8)
+                g.speak(V_H_THANKS, 0.9)
+            }
+            g.dread_to = 1.0
+            g.it.lean = ease(g.it.lean, 1.0, 1.0, dt)
+            if g.step == 1 && g.bt > 4.0 && g.quiet() {
+                g.step = 2
+                g.bt = 0.0
+                g.me.lit = false
+                for l in mut g.h.lamps { l.to = 0.0 }
+                g.snd(S_SUB, 1.0)
+            }
+            if g.step == 2 && g.bt > 1.8 {
+                g.step = 3
+                g.bt = 0.0
+                g.me.lit = true
+                g.catch_you()
+                g.it.wait = -100.0
+            }
+            if g.step == 3 && g.bt > 1.0 {
+                g.step = 4
+                g.bt = 0.0
+                g.fade = 1.0
+                g.fade_to = 1.0
+                g.vanish()
+                g.event(5.0, 0, 0.0, 0.0, me, 0.0)
+            }
+            if g.step == 4 && g.bt > 3.5 {
+                g.snd(S_RING, 0.6)
+                g.go(Beat.Credits)
+            }
+        }
+        .Credits => {}
+    }
+}
+
+priv fn Game.mirror_scene(mut g: Game) {
+    if g.at(0, 0.4) {
+        g.snd(S_RISER, 0.7)
+        g.dread_to = 0.8
+        // it is only in the glass
+        g.place(.Mirror, v3(g.me.p.x - 1.7, UP, g.me.p.z + 0.12), PI / 2.0)
+        g.it.tilt = 0.8
+    }
+    if g.step >= 1 && g.step < 3 { g.it.p = v3(g.me.p.x - 1.5 + minf(g.bt, 7.0) * 0.14, UP, g.me.p.z + 0.15) }
+    if g.at(1, 1.6) { g.speak(V_E_MIRROR, 0.0) }
+    let away = g.fwd().x < 0.1
+    if g.step == 2 && (g.bt > 7.5 || away && g.bt > 2.0) {
+        g.step = 3
+        g.bt = 0.0
+        g.vanish()
+        g.snd(S_STING1, 0.85)
+        g.h.lamps[L_BATH].to = 0.0
+        g.swing(D_BATH, 0.0, 9.0)
+        g.glitch = 1.0
+        g.dread_to = 0.4
+    }
+    if g.step == 3 && g.bt > 2.5 {
+        g.go(Beat.Nora)
+        g.set_goal("Her door is at the end of the hall.")
+        g.keep.form = 2
+    }
+}
+
+priv fn Game.hide_scene(mut g: Game, dt: f32) {
+    if g.at(0, 4.0) {
+        for i in L_COR_W..L_COR_E + 1 { g.h.lamps[i].to = 0.0 }
+        g.h.lamps[L_NORA].to = 0.0
+        g.snd(S_WHOOSH, 0.8)
+        g.dread_to = 0.7
+    }
+    if g.at(1, 5.2) {
+        g.snd_at(S_ABOVE, 0.9, v3(-2.3, 2.0, 3.0))
+        g.speak(V_E_HIDE, 0.8)
+    }
+    if g.at(2, 7.0) { g.set_goal("HIDE.") }
+    if g.at(3, 8.0) {
+        g.place(.March, v3(-2.3, 0.6, 5.2), PI)
+        g.send(20)
+        g.swing(D_NORA, 1.5, 2.0)
+    }
+    if g.step < 4 { return }
+    let head = g.it.p.add(v3(0.0, 2.0, 0.0))
+    let safe = g.me.hidden != 0
+    if !safe && g.it.p.dist(g.me.p) < 6.5 && absf(g.it.p.y - g.me.p.y) < 1.0 && g.h.sees(head, g.eye()) && !(g.it.mode is .Caught) {
+        // out in the open, or came out too soon
+        let to = g.me.p.sub(g.it.p)
+        g.it.path.clear()
+        g.it.reach = ease(g.it.reach, 1.0, 5.0, dt)
+        if g.opts.hunted {
+            g.it.p = g.it.p.add(v3(to.x, 0.0, to.z).norm().mul(3.6 * dt))
+            g.it.walk += dt * 2.2
+            g.it.yaw = face_to(g.it.p, g.me.p)
+            if g.it.p.flat_dist(g.me.p) < 1.0 { g.catch_you() }
+            return
+        }
+    }
+    if g.it.mode is .Caught { return }
+    let spot = if g.me.hidden == 2 { v3(-7.4, UP, 6.0) } else { v3(4.95, UP, 1.85) }
+    let gate = g.it.path.is_empty()
+    if g.step == 4 && gate {
+        g.step = 5
+        g.bt = 0.0
+        g.speak_at(V_H_BORROW1, 0.8, head)
+    }
+    if g.step == 5 && g.bt > 3.0 && g.quiet() {
+        g.step = 6
+        g.bt = 0.0
+        if g.me.hidden == 2 { g.send(15) }
+        g.it.path.push(spot)
+    }
+    if g.step == 6 && gate {
+        g.it.yaw += clampf(turn(g.it.yaw, -PI / 2.0), -1.4 * dt, 1.4 * dt)
+        g.it.lean = ease(g.it.lean, 0.75, 1.2, dt)
+        g.dread_to = 0.95
+        if g.bt > 5.0 && g.quiet() {
+            g.step = 7
+            g.bt = 0.0
+            g.speak_at(V_H_BORROW2, 1.2, head.add(v3(0.0, -0.5, 0.0)))
+        }
+    }
+    if g.step == 7 {
+        g.it.lean = ease(g.it.lean, 1.0, 0.7, dt)
+        if g.bt > 9.5 && g.quiet() {
+            g.step = 8
+            g.bt = 0.0
+            g.snd_at(S_GIGGLE1, 0.9, v3(6.0, 4.6, -0.4))
+        }
+    }
+    if g.step == 8 {
+        g.it.lean = ease(g.it.lean, 0.0, 2.5, dt)
+        g.dread_to = 0.5
+        if g.bt > 1.4 {
+            g.step = 9
+            g.bt = 0.0
+            g.send(13)
+        }
+    }
+    if g.step == 9 && (gate || g.bt > 12.0) {
+        g.go(Beat.Roam)
+        g.it.mode = Mode.Wander
+        g.it.grace = 9.0
+        g.it.wait = 1.0
+        g.set_goal("The cellar door is in the kitchen. Don't run.")
+        g.keep.form = 3
+    }
+}
+
+priv fn Game.cellar_scene(mut g: Game, dt: f32) {
+    let me = g.me.p
+    g.dread_to = 0.45
+    if g.at(0, 1.5) { g.speak(V_E_CELLAR, 0.5) }
+    if g.step == 1 && g.quiet() && g.bt > 5.0 {
+        // he is further in, and he has been at it for thirty years
+        g.speak_at(V_COUNT, 2.0, v3(9.6, -2.4, 11.6))
+        if g.goal.is_empty() { g.set_goal("Somebody is counting.") }
+    }
+    if me.z > -1.8 && me.x > 8.2 && !g.keep.lamps {
+        g.keep.lamps = true
+        g.h.lamps[L_CELLAR].to = 0.0
+        g.snd_at(S_BULB, 1.0, g.h.lamps[L_CELLAR].p)
+    }
+    if me.z > 1.6 && !g.keep.runner {
+        g.keep.runner = true
+        g.keep.dash = 1.5
+        g.place(.Still, v3(9.2, DOWN, 8.4), PI / 2.0)
+        g.snd_at(S_RUNNING, 1.0, v3(11.0, -2.8, 8.4))
+        g.snd(S_STING3, 0.6)
+        g.glitch = 0.6
+    }
+    if g.keep.dash > 0.0 {
+        g.it.p.x += dt * 4.4
+        g.it.walk += dt * 2.6
+        g.it.mode = Mode.Come
+        g.it.p.z = 8.4
+        if g.keep.dash - dt <= 0.0 { g.vanish() }
+    }
+    if g.room == R_FURNACE && me.z > 8.0 {
+        // he stops when he hears you
+        g.hush_up()
+        g.vanish()
+        g.go(Beat.Furnace)
+        g.set_goal("")
+    }
+}
+
+/// The last call. Everything it has, it uses.
+priv fn Game.choice_scene(mut g: Game, i: Input) {
+    g.dread_to = 0.9
+    if g.step == 0 && g.bt > 9.0 && g.quiet() {
+        g.step = 1
+        g.bt = 0.0
+        let far = g.me.p.add(v3(-0.6, 0.0, -5.2))
+        g.place(.Come, v3(far.x, DOWN, maxf(far.z, 7.7)), 0.0)
+        g.snd_at(S_BONES1, 0.9, g.it.p)
+        g.speak(V_H_PLEAD1, 2.5)
+        g.speak(V_H_PLEAD2, 3.5)
+        g.speak(V_H_PLEAD3, 3.5)
+    }
+    if g.step != 1 { return }
+    if i.use_it && g.bt > 1.0 {
+        g.keep.answered += 1
+        g.hush_up()
+        g.go(Beat.Spoke)
+        return
+    }
+    if g.bt > 24.0 && g.quiet() {
+        g.go(Beat.Silent)
+    }
+}
+
+priv fn Game.silent_scene(mut g: Game, dt: f32) {
+    g.dread_to = 0.2
+    if g.at(0, 1.5) { g.speak(V_NA_ELLIS, 0.0) }
+    if g.step == 1 && g.bt > 5.0 && g.quiet() {
+        g.step = 2
+        g.bt = 0.0
+        g.speak(V_NA_COUNT, 1.8)
+    }
+    if g.step >= 1 { g.it.ghost = sat(g.it.ghost + dt * 0.07) }
+    if g.step == 2 && g.bt > 2.5 { g.h.lamps[L_DAWN].to = sat((g.bt - 2.5) / 8.0) }
+    if g.step == 2 && g.bt > 6.0 && g.quiet() {
+        g.vanish()
+        g.h.doors[D_COAL].locked = false
+        g.swing(D_COAL, 1.7, 0.7)
+        g.snd_at(S_CREAK1, 0.7, AT_COAL)
+        g.h.lamps[L_DAWN].to = 1.0
+        g.go(Beat.Out)
+        g.set_goal("You can come out now.")
+    }
+}
+
+/// Small wrongnesses, chosen by where you are and how long it's been quiet.
+pub fn Game.haunting(mut g: Game, dt: f32) {
+    let me = g.me.p
+    // the figure on the balcony
+    if !g.keep.balcony && after(g.beat, Beat.Up) && g.room == R_FOYER && me.y > 0.7 && me.y < 2.4 && g.it.mode is .Off {
+        g.keep.balcony = true
+        g.place(.Still, v3(1.7, UP, 0.35), 0.0)
+        g.it.yaw = face_to(g.it.p, me)
+        g.it.tilt = 1.0
+        g.it.wait = 2.6
+        g.strike(1.2)
+        g.snd(S_RISER, 0.5)
+    }
+    if g.keep.balcony && g.it.mode is .Still && g.beat == Beat.Up {
+        g.it.wait -= dt
+        g.it.yaw = face_to(g.it.p, me)
+        if g.it.wait < 0.0 {
+            g.strike(0.1)
+            g.vanish()
+            g.snd(S_STING3, 0.5)
+        }
+    }
+    // the television notices you
+    if g.keep.tv == 1 && me.flat_dist(v3(-4.8, 0.0, 3.6)) < 2.6 && me.y < 1.0 {
+        g.keep.tv = 2
+        g.h.lamps[L_TV].to = 0.0
+        g.h.lamps[L_PARLOUR].to = 0.0
+        g.snd_at(S_BULB, 0.8, v3(-4.0, 0.8, 3.6))
+        let behind = me.sub(g.fwd().mul(1.4)).add(v3(0.0, 1.1, 0.0))
+        g.snd_at(S_GIGGLE1, 1.0, behind)
+        g.glitch = 0.6
+    }
+    // whoever was in the bed
+    if g.keep.bed == 0 && g.keep.tape2 && !g.watching(v3(-4.1, 4.2, 5.4)) && g.bt > 6.0 {
+        g.keep.bed = 1
+        g.snd_at(S_CHAIR, 0.5, v3(-4.1, 4.0, 5.4))
+    }
+    if g.keep.bed == 1 && g.room == R_PARENTS && g.watching(v3(-4.1, 4.2, 5.4)) && g.quiet() {
+        g.keep.bed = 2
+        g.speak(V_E_BED, 0.5)
+    }
+    // the kitchen rearranges itself behind your back
+    if g.keep.chairs == 0 && g.room == R_KITCHEN { g.keep.chairs = 1 }
+    if g.keep.chairs == 1 && g.room != R_KITCHEN && !g.watching(v3(-0.5, 0.8, -3.6)) {
+        g.keep.chairs = 2
+        g.snd_at(S_CHAIR, 0.9, v3(-0.5, 0.5, -3.6))
+    }
+    // the rocking chair stops when you come in
+    if !g.keep.rocker && g.room == R_PARLOUR && g.watching(v3(-5.0, 0.6, 7.9)) && me.flat_dist(v3(-5.0, 0.0, 7.9)) < 4.0 {
+        g.keep.rocker = true
+        g.snd_at(S_GROAN, 0.7, v3(-5.0, 0.4, 7.9))
+    }
+    let sway: f32 = if g.keep.rocker { 0.0 } else { 0.2 }
+    g.rock = ease(g.rock, sway, if g.keep.rocker { 9.0 } else { 0.6 }, dt)
+    // paintings change when nobody is watching them
+    for i in 0u64..g.h.pics.len() {
+        let q = g.h.pics[i]
+        if q.layer == q.alt || !g.rng.chance(dt * 0.06) || !after(g.beat, Beat.Up) { continue }
+        if !g.watching(q.c.add(q.n.mul(0.1))) { g.h.pics[i].wrong = g.rng.chance(0.55) }
+    }
+    if g.beat is .Title | .Prologue | .Choice | .Silent | .Out | .Spoke | .Credits | .Hide | .Mirror { return }
+    if g.it.mode is .Hunt | .Caught { return }
+    g.haunt -= dt
+    if g.haunt > 0.0 { return }
+    g.haunt = g.rng.range(13.0, 30.0) * (1.25 - g.dread * 0.6)
+    let r = g.rng.next()
+    let a = g.rng.range(0.0, TAU)
+    let near = me.add(v3(cosf(a) * 3.0, 1.4, sinf(a) * 3.0))
+    let over = me.add(v3(cosf(a) * 2.0, 4.2, sinf(a) * 2.0))
+    if me.y < -1.0 {
+        if r < 0.35 { g.snd_at(S_METAL, 0.6, near) } else if r < 0.7 { g.snd_at(S_GROAN, 0.7, over) } else { g.snd_at(S_WEEP, 0.6, near) }
+        return
+    }
+    if r < 0.16 { g.snd_at(S_GROAN, 0.8, near) }
+    else if r < 0.32 { g.snd_at(if me.y < 2.0 { S_ABOVE } else { S_CHAIR }, 0.7, over) }
+    else if r < 0.44 { g.snd_at(if g.rng.chance(0.5) { S_KNOCK1 } else { S_KNOCK2 }, 0.8, near) }
+    else if r < 0.54 && me.y > 2.0 { g.snd_at(S_PIANO, 0.9, v3(-8.4, 0.9, 6.7)) }
+    else if r < 0.62 { g.snd_at(S_RUNNING, 0.8, over) }
+    else if r < 0.7 { g.snd_at(S_SCRATCH, 0.7, near) }
+    else if r < 0.78 { g.snd_at(S_WEEP, 0.6, v3(-6.0, 4.4, 4.0)) }
+    else if r < 0.84 && g.quiet() { g.speak_at(V_M_HUM, 0.0, v3(-6.0, 4.6, 3.0)) }
+    else if r < 0.93 && g.quiet() && after(g.beat, Beat.Up) { g.speak_at(V_COUNT, 0.0, me.add(v3(0.4, -1.0, -1.2))) }
+    else if g.quiet() && after(g.beat, Beat.Up) {
+        let behind = me.sub(g.fwd().mul(0.7)).add(v3(0.0, 1.6, 0.0))
+        g.speak_at(if g.rng.chance(0.5) { V_H_NAME } else { V_H_BACK }, 0.0, behind)
+        g.glitch = 0.35
+    }
+}

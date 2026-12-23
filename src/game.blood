@@ -1,0 +1,796 @@
+namespace hh;
+
+/// Where the story has got to.
+@derive(Copy, Eq)
+pub enum Beat {
+    Title, Prologue, Arrive, Torch, Ringing, Speak1, Tape1, Up, Bath, Mirror, Nora, Key, Hide, Roam
+    Cellar, Furnace, LastCall, Choice, Silent, Out, Spoke, Credits
+}
+
+pub const EYE: f32 = 1.62
+pub const LOW: f32 = 0.98
+
+pub struct Player {
+    p: V3 = V3 { x: 0.0, y: 0.0, z: 8.2 }
+    yaw: f32 = 0.0
+    pitch: f32 = 0.0
+    vx: f32 = 0.0
+    vz: f32 = 0.0
+    eye: f32 = 1.62
+    tall: f32 = 1.62
+    bob: f32 = 0.0
+    walked: f32 = 0.0
+    wind: f32 = 1.0
+    running: bool = false
+    crouch: bool = false
+    noise: f32 = 0.0
+    torch: bool = false
+    lit: bool = false
+    beam: f32 = 0.0
+    hidden: u32 = 0
+    came: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
+}
+
+pub struct Keep {
+    // things that have happened, once
+    tape1: bool = false
+    tape2: bool = false
+    tape3: bool = false
+    letter: bool = false
+    drawing: bool = false
+    tried: bool = false
+    nora_key: bool = false
+    cellar_key: bool = false
+    balcony: bool = false
+    lamps: bool = false
+    tv: u32 = 0
+    bed: u32 = 0
+    chairs: u32 = 0
+    rocker: bool = false
+    runner: bool = false
+    tally: bool = false
+    front: bool = false
+    deep: bool = false
+    dash: f32 = 0.0
+    form: u32 = 0
+    answered: u32 = 0
+    caught: u32 = 0
+    boarded: bool = false
+}
+
+pub struct Opts { sens: f32 = 1.0, volume: f32 = 0.8, calm: bool = false, hunted: bool = true }
+
+@derive(Copy)
+pub struct Say { id: u32, wait: f32, at: V3, flat: bool }
+
+pub struct Game {
+    h: House
+    body: Part = Part {}
+    rng: Rng
+    u: Hud = Hud {}
+    me: Player = Player {}
+    it: Hush = Hush {}
+    keep: Keep = Keep {}
+    opts: Opts = Opts {}
+    beat: Beat = Beat.Title
+    bt: f32 = 0.0
+    step: u32 = 0
+    t: f32 = 0.0
+    paused: bool = false
+    menu: u32 = 0
+    // sound
+    ev: Vec<f32> = []
+    loops: [f32; 104] = [0.0; 104]
+    say: i64 = -1
+    say_t: f32 = 0.0
+    say_at: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
+    line_up: Vec<Say> = []
+    // the weather and the nerves
+    flash: f32 = 0.0
+    flash_t: f32 = 0.0
+    storm: f32 = 6.0
+    rumble: f32 = -1.0
+    dread: f32 = 0.0
+    dread_to: f32 = 0.0
+    haunt: f32 = 24.0
+    glitch: f32 = 0.0
+    shake: f32 = 0.0
+    fade: f32 = 1.0
+    fade_to: f32 = 1.0
+    fade_rate: f32 = 1.0
+    white: bool = false
+    goal: str = ""
+    goal_t: f32 = 0.0
+    note: str = ""
+    note_t: f32 = 0.0
+    ring: f32 = 0.0
+    hour: f32 = 2.0
+    minute: f32 = 13.0
+    spot: u32 = 0
+    room: u32 = 1
+    rock: f32 = 0.0
+    lid: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Input {
+    mx: f32 = 0.0
+    mz: f32 = 0.0
+    lx: f32 = 0.0
+    ly: f32 = 0.0
+    run: bool = false
+    crouch: bool = false
+    use_it: bool = false
+    torch: bool = false
+    esc: bool = false
+    click: bool = false
+    px: f32 = 0.0
+    py: f32 = 0.0
+    back: bool = false
+    held: bool = false
+}
+
+pub fn Game.new() -> Game {
+    let h = House.build()
+    let r = Rng { s: 0x5eedu32 }
+    let body = sculpt_hush(mut h.mesh, mut r)
+    let g = Game { h: move h, body, rng: Rng { s: 0x77a1u32 } }
+    g.reset()
+    g
+}
+
+/// Back to the title, everything where it was.
+pub fn Game.reset(mut g: Game) {
+    g.me = Player {}
+    g.it = Hush {}
+    g.keep = Keep {}
+    g.line_up.clear()
+    g.say = -1
+    g.beat = Beat.Title
+    g.bt = 0.0
+    g.step = 0
+    g.fade = 1.0
+    g.fade_to = 0.0
+    g.fade_rate = 0.5
+    g.white = false
+    g.goal = ""
+    g.note = ""
+    g.dread_to = 0.25
+    g.paused = false
+    for d in mut g.h.doors {
+        d.to = 0.0
+        d.ang = 0.0
+        d.locked = false
+    }
+    for i in 0u64..g.h.pics.len() { g.h.pics[i].wrong = false }
+    for i in 0u64..g.h.lamps.len() {
+        let on: f32 = if i == L_TV || i == L_DAWN || i == L_BATH { 0.0 } else { 1.0 }
+        g.h.lamps[i].to = on
+        g.h.lamps[i].on = on
+    }
+    g.h.doors[D_FRONT].locked = true
+    g.h.doors[D_NORA].locked = true
+    g.h.doors[D_CELLAR].locked = true
+    g.h.doors[D_COAL].locked = true
+}
+
+// ── sound ──────────────────────────────────────────────────────────────────────────────────────
+
+pub fn Game.event(mut g: Game, kind: f32, id: u32, gain: f32, rate: f32, p: V3, muffle: f32) {
+    let row: [f32; 8] = [kind, id.to_f32(), gain, rate, p.x, p.y, p.z, muffle]
+    for v in row { g.ev.push(v) }
+}
+/// Heard in both ears, from nowhere.
+pub fn Game.snd(mut g: Game, id: u32, gain: f32) { g.event(0.0, id, gain, 1.0, v3(0.0, 0.0, 0.0), 0.0) }
+/// Heard from a place, through whatever walls are in the way.
+pub fn Game.snd_at(mut g: Game, id: u32, gain: f32, p: V3) {
+    let m = g.muffle(p)
+    let rate = g.rng.range(0.94, 1.06)
+    g.event(1.0, id, gain, rate, p, m)
+}
+pub fn Game.muffle(g: Game, p: V3) -> f32 {
+    let e = g.eye()
+    if g.h.sees(e, p) { return 0.0 }
+    let a = g.h.room_at(p)
+    if a == g.room { 0.1 } else if absf(p.y - g.me.p.y) > 2.2 { 0.85 } else { 0.6 }
+}
+pub fn Game.loop_set(mut g: Game, i: u64, gain: f32, rate: f32) {
+    g.loops[i * 8] = gain
+    g.loops[i * 8 + 1] = rate
+    g.loops[i * 8 + 5] = 0.0
+    g.loops[i * 8 + 6] = 0.0
+}
+pub fn Game.loop_at(mut g: Game, i: u64, gain: f32, rate: f32, p: V3) {
+    let m = if gain > 0.0 { g.muffle(p) } else { 0.0 }
+    g.loops[i * 8] = gain
+    g.loops[i * 8 + 1] = rate
+    g.loops[i * 8 + 2] = p.x
+    g.loops[i * 8 + 3] = p.y
+    g.loops[i * 8 + 4] = p.z
+    g.loops[i * 8 + 5] = 1.0
+    g.loops[i * 8 + 6] = m
+}
+
+// ── voices ─────────────────────────────────────────────────────────────────────────────────────
+
+pub fn Game.speak(mut g: Game, id: u32, wait: f32) {
+    g.line_up.push(Say { id, wait, at: v3(0.0, 0.0, 0.0), flat: true })
+}
+pub fn Game.speak_at(mut g: Game, id: u32, wait: f32, at: V3) { g.line_up.push(Say { id, wait, at, flat: false }) }
+pub fn Game.hush_up(mut g: Game) {
+    g.line_up.clear()
+    if g.say >= 0 { g.event(4.0, 0, 0.0, 0.0, v3(0.0, 0.0, 0.0), 0.0) }
+    g.say = -1
+}
+pub fn Game.quiet(g: Game) -> bool { g.say < 0 && g.line_up.is_empty() }
+priv fn Game.voices(mut g: Game, dt: f32) {
+    if g.say >= 0 {
+        g.say_t += dt
+        if g.say_t >= LINES[g.say.to_u64()].secs { g.say = -1 }
+        return
+    }
+    if g.line_up.is_empty() { return }
+    g.line_up[0].wait -= dt
+    if g.line_up[0].wait > 0.0 { return }
+    let s = g.line_up[0]
+    let rest: Vec<Say> = []
+    for i in 1u64..g.line_up.len() { rest.push(g.line_up[i]) }
+    g.line_up = move rest
+    g.say = s.id.to_i64()
+    g.say_t = 0.0
+    g.say_at = s.at
+    let m = if s.flat { 0.0 } else { g.muffle(s.at) * 0.6 }
+    g.event(if s.flat { 2.0 } else { 3.0 }, s.id, 1.0, 1.0, s.at, m)
+}
+
+pub fn Game.set_goal(mut g: Game, s: str) {
+    g.goal = s.clone()
+    g.goal_t = 0.0
+}
+pub fn Game.tell(mut g: Game, s: str) {
+    g.note = s.clone()
+    g.note_t = 4.0
+}
+pub fn Game.go(mut g: Game, b: Beat) {
+    g.beat = b
+    g.bt = 0.0
+    g.step = 0
+}
+/// True once, when the beat's clock first passes `at`; steps must be asked for in order.
+pub fn Game.at(mut g: Game, n: u32, at: f32) -> bool {
+    if g.step == n && g.bt >= at {
+        g.step += 1
+        true
+    } else { false }
+}
+
+// ── seeing ─────────────────────────────────────────────────────────────────────────────────────
+
+pub fn Game.fwd(g: Game) -> V3 {
+    let c = cosf(g.me.pitch)
+    v3(sinf(g.me.yaw) * c, sinf(g.me.pitch), -cosf(g.me.yaw) * c)
+}
+pub fn Game.eye(g: Game) -> V3 {
+    let k = sinf(g.me.bob * TAU)
+    v3(g.me.p.x, g.me.p.y + g.me.eye + absf(k) * 0.028 * g.me.eye, g.me.p.z)
+}
+pub fn House.sees(h: House, a: V3, b: V3) -> bool {
+    let d = b.sub(a)
+    for s in h.solids {
+        if s.tall && crosses(s.b, a, d) { return false }
+    }
+    for q in h.doors {
+        if absf(q.ang) < 0.5 && crosses(q.hole, a, d) { return false }
+    }
+    true
+}
+pub fn crosses(b: Box3, a: V3, d: V3) -> bool {
+    let t0: f32 = 0.0
+    let t1: f32 = 0.985
+    let lo: [f32; 3] = [b.lo.x, b.lo.y, b.lo.z]
+    let hi: [f32; 3] = [b.hi.x, b.hi.y, b.hi.z]
+    let o: [f32; 3] = [a.x, a.y, a.z]
+    let v: [f32; 3] = [d.x, d.y, d.z]
+    for i in 0u64..3u64 {
+        if absf(v[i]) < 0.00001 {
+            if o[i] < lo[i] || o[i] > hi[i] { return false }
+        } else {
+            let p = (lo[i] - o[i]) / v[i]
+            let q = (hi[i] - o[i]) / v[i]
+            t0 = maxf(t0, minf(p, q))
+            t1 = minf(t1, maxf(p, q))
+            if t0 > t1 { return false }
+        }
+    }
+    true
+}
+/// Could the player be looking at this right now?
+pub fn Game.watching(g: Game, p: V3) -> bool {
+    let e = g.eye()
+    let d = p.sub(e)
+    if d.norm().dot(g.fwd()) < 0.45 { return false }
+    g.h.sees(e, p)
+}
+
+// ── moving ─────────────────────────────────────────────────────────────────────────────────────
+
+/// Slides a standing body out of every wall it has been pushed into.
+pub fn House.slide(h: House, p: V3, r: f32, height: f32) -> V3 {
+    let q = p
+    for _ in 0u32..3u32 {
+        for s in h.solids {
+            if s.b.hi.y <= q.y + 0.36 || s.b.lo.y >= q.y + height { continue }
+            q = push_out(s.b, q, r)
+        }
+        for d in h.doors {
+            if absf(d.ang) < 0.7 && d.hole.hi.y > q.y + 0.1 && d.hole.lo.y < q.y + height { q = push_out(d.hole, q, r) }
+        }
+    }
+    q
+}
+priv fn push_out(b: Box3, p: V3, r: f32) -> V3 {
+    let cx = clampf(p.x, b.lo.x, b.hi.x)
+    let cz = clampf(p.z, b.lo.z, b.hi.z)
+    let dx = p.x - cx
+    let dz = p.z - cz
+    let d2 = dx * dx + dz * dz
+    if d2 >= r * r { return p }
+    if d2 > 0.0000001 {
+        let d = d2.sqrt()
+        return v3(cx + dx / d * r, p.y, cz + dz / d * r)
+    }
+    // centre is inside: leave by the nearest side
+    let a = p.x - b.lo.x
+    let c = b.hi.x - p.x
+    let e = p.z - b.lo.z
+    let f = b.hi.z - p.z
+    let m = minf(minf(a, c), minf(e, f))
+    if m == a { v3(b.lo.x - r, p.y, p.z) } else if m == c { v3(b.hi.x + r, p.y, p.z) } else if m == e { v3(p.x, p.y, b.lo.z - r) } else { v3(p.x, p.y, b.hi.z + r) }
+}
+/// Highest thing underfoot that a leg could step onto.
+pub fn House.ground(h: House, p: V3) -> f32 {
+    let y: f32 = -50.0
+    for s in h.solids {
+        if p.x > s.b.lo.x - 0.05 && p.x < s.b.hi.x + 0.05 && p.z > s.b.lo.z - 0.05 && p.z < s.b.hi.z + 0.05 && s.b.hi.y <= p.y + 0.4 {
+            y = maxf(y, s.b.hi.y)
+        }
+    }
+    y
+}
+
+priv fn Game.move_me(mut g: Game, i: Input, dt: f32) {
+    g.me.yaw += i.lx * 0.0021 * g.opts.sens
+    g.me.pitch = clampf(g.me.pitch - i.ly * 0.0021 * g.opts.sens, -1.45, 1.45)
+    if g.me.hidden != 0 {
+        let out: f32 = PI / 2.0
+        g.me.yaw = out + clampf(turn(out, g.me.yaw), -0.62, 0.62)
+        g.me.pitch = clampf(g.me.pitch, -0.35, 0.3)
+        g.me.eye = ease(g.me.eye, 1.42, 8.0, dt)
+        g.me.noise = 0.0
+        return
+    }
+    let frozen = g.beat == Beat.Choice || g.beat == Beat.Prologue || g.beat == Beat.Speak1 && g.bt < 0.5 || g.it.mode is .Caught
+    let low = g.me.p.z > 12.7 && g.me.p.y < -2.0 && absf(g.me.p.x - 11.0) < 0.6
+    g.me.crouch = i.crouch || low
+    let l = (i.mx * i.mx + i.mz * i.mz).sqrt()
+    let going = l > 0.1 && !frozen
+    g.me.running = i.run && going && !g.me.crouch && g.me.wind > 0.02 && i.mz > 0.1
+    g.me.wind = sat(g.me.wind + dt * (if g.me.running { -0.17 } else { 0.11 }))
+    let top: f32 = if g.me.crouch { 1.0 } else if g.me.running { 3.7 } else { 1.95 }
+    let k: f32 = if going { top / maxf(1.0, l) } else { 0.0 }
+    let s = sinf(g.me.yaw)
+    let c = cosf(g.me.yaw)
+    let wx = (i.mx * c + i.mz * s) * k
+    let wz = (i.mx * s - i.mz * c) * k
+    g.me.vx = ease(g.me.vx, wx, 11.0, dt)
+    g.me.vz = ease(g.me.vz, wz, 11.0, dt)
+    let was = g.me.p
+    let want = v3(was.x + g.me.vx * dt, was.y, was.z + g.me.vz * dt)
+    let tall = if g.me.crouch { 0.9 } else { 1.7 }
+    let p = g.h.slide(want, 0.24, tall)
+    let floor = g.h.ground(p)
+    p.y = if floor > p.y { ease(p.y, floor, 14.0, dt) } else { maxf(floor, p.y - 4.2 * dt) }
+    g.me.p = p
+    g.me.tall = if g.me.crouch { if low { 0.72 } else { LOW } } else { EYE }
+    g.me.eye = ease(g.me.eye, g.me.tall, 9.0, dt)
+    let d = p.flat_dist(was)
+    let stride: f32 = if g.me.running { 1.05 } else if g.me.crouch { 0.62 } else { 0.74 }
+    g.me.bob += d / (stride * 2.0)
+    g.me.walked += d
+    g.me.noise = maxf(0.0, g.me.noise - dt * 9.0)
+    if g.me.walked > stride {
+        g.me.walked = 0.0
+        g.me.noise = if g.me.running { 11.0 } else if g.me.crouch { 1.3 } else { 4.6 }
+        let gain: f32 = if g.me.running { 0.6 } else if g.me.crouch { 0.1 } else { 0.32 }
+        let pick = (g.rng.next() * 4.99).to_u32()
+        let deep = p.y < -0.3
+        let id = if deep { S_STONE1 } else { S_WOOD1 }
+        g.event(0.0, id + pick, gain, g.rng.range(0.88, 1.08), v3(0.0, 0.0, 0.0), 0.0)
+        let creaky = !deep && g.rng.chance(if p.y > 0.3 && p.y < 3.3 { 0.3 } else { 0.05 })
+        if creaky { g.event(1.0, S_GROAN, 0.22, g.rng.range(1.2, 1.7), p, 0.0) }
+    }
+}
+
+// ── touching ───────────────────────────────────────────────────────────────────────────────────
+
+pub const I_TORCH: u32 = 1
+pub const I_PHONE: u32 = 2
+pub const I_TAPE1: u32 = 3
+pub const I_TAPE2: u32 = 4
+pub const I_LETTER: u32 = 5
+pub const I_SINK: u32 = 6
+pub const I_BOX: u32 = 7
+pub const I_TAPE3: u32 = 8
+pub const I_DRAWING: u32 = 9
+pub const I_HIDE_N: u32 = 10
+pub const I_HIDE_P: u32 = 11
+pub const I_TAPE4: u32 = 12
+pub const I_PHONE2: u32 = 13
+pub const I_OUT: u32 = 14
+pub const I_DOOR: u32 = 20
+
+priv fn Game.reach(mut g: Game) {
+    g.spot = 0
+    if g.beat is .Choice | .Prologue | .Speak1 | .Title | .Credits | .Silent { return }
+    if g.it.mode is .Caught { return }
+    if g.me.hidden != 0 {
+        g.spot = I_OUT
+        return
+    }
+    let e = g.eye()
+    let f = g.fwd()
+    let best: f32 = 0.0
+    let k = g.keep.tape2 && !g.keep.nora_key
+    let list: [(u32, V3, bool); 13] = [
+        (I_TORCH, AT_TORCH, !g.me.torch)
+        (I_PHONE, AT_PHONE, g.beat == Beat.Ringing)
+        (I_TAPE1, AT_TAPE1, g.beat == Beat.Tape1 && !g.keep.tape1)
+        (I_TAPE2, AT_TAPE2, !g.keep.tape2 && after(g.beat, Beat.Up))
+        (I_LETTER, AT_LETTER, !g.keep.letter && after(g.beat, Beat.Up))
+        (I_SINK, AT_SINK, k)
+        (I_BOX, AT_MUSICBOX, g.beat == Beat.Key)
+        (I_TAPE3, AT_TAPE3, !g.keep.tape3)
+        (I_DRAWING, AT_DRAWING, !g.keep.drawing)
+        (I_HIDE_N, AT_WARDROBE_N.add(v3(0.0, 1.2, 0.0)), true)
+        (I_HIDE_P, AT_WARDROBE_P.add(v3(0.0, 1.2, 0.0)), true)
+        (I_TAPE4, AT_TAPE4, g.beat == Beat.Furnace && g.step == 1)
+        (I_PHONE2, AT_PHONE2, g.beat == Beat.LastCall)
+    ]
+    for q in list {
+        if !q.2 { continue }
+        let d = q.1.sub(e)
+        let l = V3.len(d)
+        if l > 2.3 { continue }
+        let s = d.mul(1.0 / l).dot(f) + maxf(0.0, 0.9 - l) * 0.12
+        if s > 0.86 && s > best {
+            best = s
+            g.spot = q.0
+        }
+    }
+    if g.spot != 0 { return }
+    for i in 0u64..g.h.doors.len() {
+        let q = g.h.doors[i]
+        if i == D_COAL { continue }
+        let c = q.hole.lo.mix(q.hole.hi, 0.5)
+        let d = v3(c.x, e.y, c.z).sub(e)
+        let l = V3.len(d)
+        if absf(c.y - g.me.p.y - 1.05) > 1.0 || l > 1.9 { continue }
+        if d.norm().dot(v3(f.x, 0.0, f.z).norm()) > 0.62 { g.spot = I_DOOR + i.to_u32() }
+    }
+}
+
+/// Does `a` come at or after `b` in the story?
+pub fn after(a: Beat, b: Beat) -> bool { order(a) >= order(b) }
+priv fn order(b: Beat) -> u32 {
+    match b {
+        .Title => 0, .Prologue => 1, .Arrive => 2, .Torch => 3, .Ringing => 4, .Speak1 => 5, .Tape1 => 6, .Up => 7
+        .Bath => 8, .Mirror => 9, .Nora => 10, .Key => 11, .Hide => 12, .Roam => 13, .Cellar => 14, .Furnace => 15
+        .LastCall => 16, .Choice => 17, .Silent => 18, .Out => 19, .Spoke => 20, .Credits => 21
+    }
+}
+
+pub fn Game.prompt(g: Game) -> str {
+    match g.spot {
+        I_TORCH => "take the torch"
+        I_PHONE => "answer it"
+        I_TAPE1 | I_TAPE2 | I_TAPE3 | I_TAPE4 => "play the tape"
+        I_LETTER => "read"
+        I_SINK => "take the key"
+        I_BOX => "look inside"
+        I_DRAWING => "look closer"
+        I_HIDE_N | I_HIDE_P => "hide"
+        I_PHONE2 => "answer it"
+        I_OUT => "step out"
+        _ => {
+            if g.spot < I_DOOR { return "" }
+            let d = g.h.doors[(g.spot - I_DOOR).to_u64()]
+            if absf(d.to) > 0.1 { "close" } else { "open" }
+        }
+    }
+}
+
+priv fn Game.play_tape(mut g: Game, id: u32, at: V3) {
+    g.hush_up()
+    g.snd_at(S_TAPEON, 0.8, at)
+    g.speak_at(id, 0.5, at)
+}
+
+pub fn Game.swing(mut g: Game, i: u64, to: f32, speed: f32) {
+    g.h.doors[i].to = to
+    g.h.doors[i].speed = speed
+}
+priv fn door_mid(d: Door) -> V3 { d.hole.lo.mix(d.hole.hi, 0.5) }
+
+priv fn Game.use_door(mut g: Game, i: u64) {
+    let d = g.h.doors[i]
+    let c = door_mid(d)
+    if d.locked {
+        if i == D_NORA && g.keep.nora_key {
+            g.h.doors[i].locked = false
+            g.snd_at(S_UNLOCK, 0.9, c)
+            g.go(Beat.Key)
+            g.set_goal("She hid something in here.")
+            g.swing(i, 1.5, 0.9)
+            g.snd_at(S_CREAK1, 0.7, c)
+            return
+        }
+        if i == D_CELLAR && g.keep.cellar_key {
+            g.h.doors[i].locked = false
+            g.snd_at(S_UNLOCK, 1.0, c)
+            g.swing(i, -1.6, 0.6)
+            g.snd_at(S_CREAK2, 0.9, c)
+            return
+        }
+        g.snd_at(S_RATTLE, 0.8, c)
+        g.me.noise = maxf(g.me.noise, 6.0)
+        if i == D_FRONT && !g.keep.front && g.quiet() {
+            g.keep.front = true
+            g.speak(V_E_NOKEY, 0.6)
+        } else if i == D_NORA && !g.keep.tried && after(g.beat, Beat.Up) {
+            g.keep.tried = true
+            g.speak_at(V_N_LOCKED, 0.9, v3(5.65, 4.8, 2.4))
+            g.speak(V_E_LOCKED, 0.7)
+            g.set_goal("Her key. By your mother's bed.")
+        } else if i == D_CELLAR {
+            g.tell("Locked. Something is breathing on the other side.")
+        } else {
+            g.tell("It won't move.")
+        }
+        return
+    }
+    let open = absf(d.to) > 0.1
+    // swing away from whoever is pushing
+    let side = if d.base == 0.0 { g.me.p.z - d.hole.lo.z } else { d.hole.lo.x - g.me.p.x }
+    let away: f32 = if side > 0.0 { 1.55 } else { -1.55 }
+    if open {
+        g.swing(i, 0.0, 2.4)
+    } else {
+        g.swing(i, away, 1.7)
+        g.snd_at(if g.rng.chance(0.5) { S_CREAK1 } else { S_CREAK2 }, 0.42, c)
+        g.me.noise = maxf(g.me.noise, 3.0)
+    }
+}
+
+pub fn Game.hide_in(mut g: Game, which: u32) {
+    g.me.came = g.me.p
+    g.me.hidden = which
+    let w = if which == 1 { AT_WARDROBE_N } else { AT_WARDROBE_P }
+    g.me.p = v3(if which == 1 { 3.94 } else { -8.46 }, UP, w.z - (if which == 1 { 0.22 } else { 0.16 }))
+    g.me.yaw = PI / 2.0
+    g.me.pitch = 0.0
+    g.me.vx = 0.0
+    g.me.vz = 0.0
+    g.snd(S_WARDROBE, 0.5)
+    // it doesn't help to hide from something that is looking at you
+    g.it.saw_hide = g.it.mode is .Hunt && g.it.p.dist(g.me.came) < 5.0
+}
+
+priv fn Game.touch(mut g: Game) {
+    let s = g.spot
+    if s == 0 { return }
+    if s >= I_DOOR {
+        g.use_door((s - I_DOOR).to_u64())
+        return
+    }
+    match s {
+        I_TORCH => {
+            g.me.torch = true
+            g.me.lit = true
+            g.snd(S_CLICK, 0.9)
+            if g.beat == Beat.Torch || g.beat == Beat.Arrive {
+                g.hush_up()
+                g.speak(V_E_TORCH, 0.6)
+                g.set_goal("")
+                g.go(Beat.Ringing)
+            }
+        }
+        I_PHONE => {
+            g.snd_at(S_PICKUP, 0.9, AT_PHONE)
+            g.hush_up()
+            g.speak(V_PH_NORA1, 1.0)
+            g.speak(V_PH_HUSH1, 0.9)
+            g.set_goal("")
+            g.go(Beat.Speak1)
+        }
+        I_TAPE1 => {
+            g.keep.tape1 = true
+            g.play_tape(V_TAPE1, AT_TAPE1)
+            g.go(Beat.Up)
+        }
+        I_TAPE2 => {
+            g.keep.tape2 = true
+            g.play_tape(V_TAPE2, AT_TAPE2)
+            g.go(Beat.Bath)
+            g.set_goal("The hook by the bed is empty.")
+        }
+        I_LETTER => {
+            g.keep.letter = true
+            g.snd(S_PAPER, 0.7)
+            g.hush_up()
+            g.speak(V_L_MOTHER, 0.6)
+        }
+        I_SINK => {
+            g.keep.nora_key = true
+            g.snd(S_KEY, 0.8)
+            g.hush_up()
+            g.go(Beat.Mirror)
+        }
+        I_BOX => {
+            g.keep.cellar_key = true
+            g.snd(S_KEY, 0.9)
+            g.hush_up()
+            g.speak(V_E_CELLARKEY, 0.4)
+            g.go(Beat.Hide)
+            g.set_goal("")
+        }
+        I_TAPE3 => {
+            g.keep.tape3 = true
+            g.play_tape(V_TAPE3, AT_TAPE3)
+        }
+        I_DRAWING => {
+            g.keep.drawing = true
+            g.snd(S_PAPER, 0.5)
+            g.speak(V_E_DRAWING, 0.4)
+        }
+        I_HIDE_N => g.hide_in(1)
+        I_HIDE_P => g.hide_in(2)
+        I_OUT => {
+            g.me.hidden = 0
+            g.me.p = g.me.came
+            g.snd(S_WARDROBE, 0.4)
+        }
+        I_TAPE4 => {
+            g.play_tape(V_TAPE4, AT_TAPE4)
+            g.step = 2
+            g.bt = 0.0
+            g.set_goal("")
+        }
+        I_PHONE2 => {
+            g.snd_at(S_PICKUP, 1.0, AT_PHONE2)
+            g.hush_up()
+            g.speak(V_NA_HELLO, 1.2)
+            g.speak(V_NA_STOP, 1.4)
+            g.go(Beat.Choice)
+            g.set_goal("")
+        }
+        _ => {}
+    }
+}
+
+// ── the clock ──────────────────────────────────────────────────────────────────────────────────
+
+pub fn Game.tick(mut g: Game, i: Input, dt: f32) {
+    g.t += dt
+    g.u.t = g.t
+    if g.beat == Beat.Title || g.paused || g.beat == Beat.Credits {
+        g.menus(i, dt)
+        if g.paused { return }
+    } else if i.esc {
+        g.paused = true
+        g.menu = 0
+        return
+    }
+    if i.back && after(g.beat, Beat.Up) && g.beat != Beat.Choice && g.beat != Beat.Credits && g.quiet() && !(g.me.hidden != 0) {
+        g.speak(V_H_RETURN, 0.8)
+    }
+    g.bt += dt
+    g.goal_t += dt
+    g.note_t = maxf(0.0, g.note_t - dt)
+    if g.beat != Beat.Title && g.beat != Beat.Credits { g.move_me(i, dt) }
+    g.room = g.h.room_at(g.me.p.add(v3(0.0, 0.8, 0.0)))
+    g.reach()
+    if i.use_it { g.touch() }
+    if i.torch && g.me.torch {
+        g.me.lit = !g.me.lit
+        g.snd(S_CLICK, 0.7)
+    }
+    g.voices(dt)
+    g.story(i, dt)
+    g.stalk(dt)
+    g.haunting(dt)
+    g.weather(dt)
+    g.machinery(dt)
+    g.mix(dt)
+}
+
+priv fn Game.weather(mut g: Game, dt: f32) {
+    g.storm -= dt
+    if g.storm < 0.0 {
+        g.storm = g.rng.range(11.0, 30.0)
+        g.strike(g.rng.range(0.5, 1.0))
+    }
+    if g.flash_t > 0.0 {
+        g.flash_t -= dt
+        let k = 1.0 - g.flash_t / 0.55
+        let double = if k < 0.16 { 1.0 } else if k < 0.3 { 0.15 } else { (1.0 - k) * 1.2 }
+        g.flash = if g.opts.calm { 0.35 * sinf(k * PI) } else { double }
+    } else {
+        g.flash = 0.0
+    }
+    if g.rumble >= 0.0 {
+        g.rumble -= dt
+        if g.rumble < 0.0 {
+            let deep = g.me.p.y < -1.0
+            g.event(0.0, if g.rng.chance(0.5) { S_THUNDER1 } else { S_THUNDER2 }, if deep { 0.12 } else { 0.55 }, g.rng.range(0.85, 1.05), v3(0.0, 0.0, 0.0), if deep { 0.9 } else { 0.35 })
+        }
+    }
+}
+pub fn Game.strike(mut g: Game, gap: f32) {
+    g.flash_t = 0.55
+    g.rumble = gap * 1.4
+}
+
+/// Doors, lamps, fades: everything that eases.
+priv fn Game.machinery(mut g: Game, dt: f32) {
+    let slam: i64 = -1
+    for i in 0u64..g.h.doors.len() {
+        let d = g.h.doors[i]
+        let k = d.speed * dt
+        let a = d.ang + clampf(d.to - d.ang, -k, k)
+        if d.ang != 0.0 && a == 0.0 { slam = i.to_i64() }
+        g.h.doors[i].ang = a
+    }
+    if slam >= 0 {
+        let d = g.h.doors[slam.to_u64()]
+        let hard = d.speed > 5.0
+        g.snd_at(if g.rng.chance(0.5) { S_SLAM1 } else { S_SLAM2 }, if hard { 1.0 } else { 0.22 }, door_mid(d))
+        if hard { g.shake = maxf(g.shake, 0.35) }
+    }
+    for l in mut g.h.lamps { l.on = ease(l.on, l.to, 6.0, dt) }
+    let step = g.fade_rate * dt
+    g.fade += clampf(g.fade_to - g.fade, -step, step)
+    g.glitch = maxf(0.0, g.glitch - dt * 1.6)
+    g.shake = maxf(0.0, g.shake - dt * 1.1)
+    g.dread = ease(g.dread, g.dread_to, 0.7, dt)
+    if g.keep.dash > 0.0 { g.keep.dash -= dt }
+}
+pub fn Game.black(mut g: Game, to: f32, secs: f32) {
+    g.fade_to = to
+    g.fade_rate = 1.0 / maxf(0.01, secs)
+}
+
+/// What every bed of sound should be doing this instant.
+priv fn Game.mix(mut g: Game, dt: f32) {
+    let deep = smooth(-0.4, -2.6, g.me.p.y)
+    let near = if g.it.shown() { sat(1.0 - g.it.p.dist(g.me.p) / 9.0) } else { 0.0 }
+    let play: f32 = if g.beat == Beat.Prologue || g.beat == Beat.Credits { 0.0 } else { 1.0 }
+    let still: f32 = if g.beat is .Silent | .Out { 0.25 } else { 1.0 }
+    let inside: f32 = if g.me.hidden != 0 { 0.5 } else { 1.0 }
+    g.loop_set(LP_RAIN, (0.34 * (1.0 - deep) + 0.02) * play * still * inside, 1.0)
+    g.loop_set(LP_HOUSE, 0.5 * (1.0 - deep) * play * still, 1.0)
+    g.loop_set(LP_CELLAR, 0.55 * deep * play * still, 1.0)
+    g.loop_set(LP_DRONE, (0.12 + g.dread * 0.5) * play * still, 1.0 - g.dread * 0.06)
+    g.loop_set(LP_WHISPERS, sat(g.dread * 0.5 - 0.22 + near * 0.5) * 0.5 * play * still, 0.86)
+    let hunt = g.it.mode is .Hunt
+    g.loop_set(LP_CHASE, if hunt { 0.7 } else { 0.0 }, 1.0)
+    let beat = sat(maxf(near, if g.me.hidden != 0 { 0.55 } else { 0.0 }) + (if hunt { 0.35 } else { 0.0 }) + (1.0 - g.me.wind) * 0.4)
+    g.loop_set(LP_HEART, beat * 0.65 * play * still, 0.92 + beat * 0.45)
+    g.loop_at(LP_CLOCK, 0.5 * play * (if g.beat is .Silent | .Out { 0.0 } else { 1.0 }), 1.0, AT_CLOCK)
+    g.loop_at(LP_STATIC, if g.keep.tv == 1 { 0.55 } else { 0.0 }, 1.0, v3(-4.0, 0.8, 3.6))
+    g.loop_at(LP_FURNACE, 0.7 * deep * still, 1.0, v3(13.6, -2.2, 8.6))
+    g.loop_at(LP_WATER, if g.beat == Beat.Bath && !g.keep.nora_key { 0.6 } else { 0.0 }, 1.0, AT_SINK)
+    g.loop_at(LP_MUSICBOX, if g.beat == Beat.Key { 0.7 } else { 0.0 }, 1.0, AT_MUSICBOX)
+    let at = g.it.p.add(v3(0.0, 1.9, 0.0))
+    g.loop_at(LP_BREATH, if g.it.shown() && !(g.it.mode is .Mirror) { 0.85 } else { 0.0 }, 0.85, at)
+    let _ = dt
+}

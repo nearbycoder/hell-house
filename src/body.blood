@@ -1,0 +1,425 @@
+namespace hh;
+
+// The Hush: a signed-distance sculpture, meshed once at load and bent by sixteen bones.
+// It is about 2.4 m tall, and its hands reach its knees.
+
+pub const BONES: u64 = 16
+pub const B_HIPS: u64 = 0
+pub const B_BELLY: u64 = 1
+pub const B_CHEST: u64 = 2
+pub const B_NECK: u64 = 3
+pub const B_HEAD: u64 = 4
+pub const B_JAW: u64 = 5
+pub const B_ARM_L: u64 = 6
+pub const B_FORE_L: u64 = 7
+pub const B_HAND_L: u64 = 8
+pub const B_ARM_R: u64 = 9
+pub const B_FORE_R: u64 = 10
+pub const B_HAND_R: u64 = 11
+pub const B_LEG_L: u64 = 12
+pub const B_SHIN_L: u64 = 13
+pub const B_LEG_R: u64 = 14
+pub const B_SHIN_R: u64 = 15
+
+const PARENT: [u64; 16] = [0, 0, 1, 2, 3, 4, 2, 6, 7, 2, 9, 10, 0, 12, 0, 14]
+const JOINT: [V3; 16] = [
+    V3 { x: 0.0, y: 1.16, z: 0.0 }
+    V3 { x: 0.0, y: 1.28, z: 0.0 }
+    V3 { x: 0.0, y: 1.5, z: -0.01 }
+    V3 { x: 0.0, y: 1.94, z: 0.0 }
+    V3 { x: 0.0, y: 2.1, z: 0.02 }
+    V3 { x: 0.0, y: 2.13, z: 0.03 }
+    V3 { x: 0.2, y: 1.86, z: 0.0 }
+    V3 { x: 0.36, y: 1.4, z: 0.0 }
+    V3 { x: 0.43, y: 0.92, z: 0.03 }
+    V3 { x: -0.2, y: 1.86, z: 0.0 }
+    V3 { x: -0.36, y: 1.4, z: 0.0 }
+    V3 { x: -0.43, y: 0.92, z: 0.03 }
+    V3 { x: 0.1, y: 1.12, z: 0.0 }
+    V3 { x: 0.12, y: 0.6, z: 0.02 }
+    V3 { x: -0.1, y: 1.12, z: 0.0 }
+    V3 { x: -0.12, y: 0.6, z: 0.02 }
+]
+
+priv fn capsule(p: V3, a: V3, b: V3, ra: f32, rb: f32) -> f32 {
+    let pa = p.sub(a)
+    let ba = b.sub(a)
+    let t = sat(pa.dot(ba) / ba.dot(ba))
+    V3.len(pa.sub(ba.mul(t))) - mixf(ra, rb, t)
+}
+priv fn egg(p: V3, c: V3, r: V3) -> f32 {
+    let q = p.sub(c)
+    let k0 = V3.len(v3(q.x / r.x, q.y / r.y, q.z / r.z))
+    let k1 = V3.len(v3(q.x / (r.x * r.x), q.y / (r.y * r.y), q.z / (r.z * r.z)))
+    if k1 < 0.0001 { -minf(r.x, minf(r.y, r.z)) } else { k0 * (k0 - 1.0) / k1 }
+}
+priv fn join(a: f32, b: f32, k: f32) -> f32 {
+    let t = maxf(k - absf(a - b), 0.0) / k
+    minf(a, b) - t * t * k * 0.25
+}
+priv fn cut(a: f32, b: f32, k: f32) -> f32 { -join(-a, b, k) }
+
+/// Skin, mirrored left to right.
+priv fn flesh(w: V3) -> f32 {
+    let p = v3(absf(w.x), w.y, w.z)
+    // ribcage, pinched belly, hips
+    let d = egg(p, v3(0.0, 1.66, -0.01), v3(0.165, 0.25, 0.115))
+    d = join(d, egg(p, v3(0.0, 1.3, 0.0), v3(0.095, 0.2, 0.07)), 0.1)
+    d = join(d, egg(p, v3(0.0, 1.13, 0.0), v3(0.15, 0.11, 0.1)), 0.09)
+    // ribs and spine showing through
+    let rib = sinf(p.y * 84.0 - p.x * 14.0) * smooth(1.46, 1.54, p.y) * smooth(1.82, 1.74, p.y)
+    d = d - rib * 0.0065
+    d = join(d, capsule(p, v3(0.03, 1.87, 0.02), v3(0.2, 1.88, -0.01), 0.022, 0.034), 0.05)
+    // too much neck
+    d = join(d, capsule(p, v3(0.0, 1.84, -0.01), v3(0.0, 2.12, 0.015), 0.045, 0.04), 0.06)
+    d = join(d, capsule(p, v3(0.05, 1.88, 0.03), v3(0.022, 2.1, 0.02), 0.01, 0.01), 0.025)
+    // arms
+    d = join(d, capsule(p, v3(0.2, 1.86, 0.0), v3(0.36, 1.4, 0.0), 0.04, 0.027), 0.06)
+    d = join(d, egg(p, v3(0.36, 1.4, -0.005), v3(0.035, 0.045, 0.036)), 0.03)
+    d = join(d, capsule(p, v3(0.36, 1.4, 0.0), v3(0.43, 0.92, 0.03), 0.031, 0.018), 0.03)
+    d = join(d, egg(p, v3(0.44, 0.86, 0.035), v3(0.018, 0.06, 0.042)), 0.03)
+    // legs, mostly hidden by the dress
+    d = join(d, capsule(p, v3(0.1, 1.1, 0.0), v3(0.12, 0.6, 0.02), 0.06, 0.04), 0.06)
+    d = join(d, capsule(p, v3(0.12, 0.6, 0.02), v3(0.12, 0.1, -0.01), 0.042, 0.022), 0.03)
+    d = join(d, capsule(p, v3(0.12, 0.06, -0.03), v3(0.13, 0.03, 0.15), 0.03, 0.018), 0.04)
+    // long fingers
+    if p.y < 0.92 && p.x > 0.3 {
+        for i in 0u32..4u32 {
+            let z = 0.002 + i.to_f32() * 0.022
+            let l = 0.17 - absf(i.to_f32() - 1.3) * 0.022
+            let k = v3(0.445, 0.82, z)
+            let m = v3(0.452, 0.82 - l * 0.55, z * 1.15)
+            d = join(d, capsule(p, k, m, 0.0095, 0.0085), 0.012)
+            d = join(d, capsule(p, m, v3(0.437, 0.82 - l * 1.25, z * 1.2 + 0.004), 0.0095, 0.0035), 0.006)
+        }
+        d = join(d, capsule(p, v3(0.44, 0.88, 0.07), v3(0.43, 0.77, 0.105), 0.01, 0.0045), 0.014)
+    }
+    // the head: long, with the face caved in around the mouth
+    let skull = egg(p, v3(0.0, 2.245, 0.01), v3(0.092, 0.122, 0.112))
+    skull = join(skull, egg(p, v3(0.0, 2.12, 0.05), v3(0.05, 0.1, 0.055)), 0.06)
+    skull = join(skull, egg(p, v3(0.056, 2.205, 0.075), v3(0.026, 0.014, 0.03)), 0.03)
+    skull = cut(skull, egg(p, v3(0.038, 2.243, 0.118), v3(0.026, 0.03, 0.045)), 0.022)
+    skull = cut(skull, egg(p, v3(0.0, 2.115, 0.12), v3(0.032, 0.066, 0.06)), 0.018)
+    join(d, skull, 0.03)
+}
+
+/// The dress. The shader rots its hem into points and leaves out the skin underneath.
+priv fn dress(p: V3) -> f32 {
+    let a = std.f32.atan2(p.z, p.x)
+    let t = sat((1.78 - p.y) / 1.7)
+    let hem = 0.12 + 0.07 * sinf(a * 5.0) + 0.05 * sinf(a * 13.0 + 1.0)
+    let waist = std.f32.exp(-((p.y - 1.3) * (p.y - 1.3)) * 26.0)
+    let r = 0.185 + 0.2 * t * t - 0.05 * waist
+    let fold = sinf(a * 11.0 + p.y * 2.0) * 0.022 * smooth(1.35, 0.6, p.y) + sinf(a * 23.0) * 0.006 * t
+    let squash = v3(p.x, 0.0, p.z * mixf(1.35, 1.06, t))
+    let d = V3.len(squash) - r - fold
+    d = maxf(d, p.y - 1.8 + absf(p.x) * 0.15)
+    maxf(d, hem - p.y)
+}
+
+priv fn nearest_bones(p: V3, cloth: bool) -> (u64, u64, f32) {
+    let best: f32 = 100.0
+    let next: f32 = 100.0
+    let bi: u64 = 0
+    let ni: u64 = 0
+    for i in 0u64..BONES {
+        if i == B_JAW { continue }
+        if cloth && i >= B_NECK && i < B_LEG_L { continue }
+        let a = JOINT[i]
+        let b = bone_end(i)
+        let d = capsule(p, a, b, 0.0, 0.0)
+        // keep left and right from borrowing each other's skin
+        if (i == B_LEG_L || i == B_SHIN_L) && p.x < -0.02 { d += 1.0 }
+        if (i == B_LEG_R || i == B_SHIN_R) && p.x > 0.02 { d += 1.0 }
+        if d < best {
+            next = best
+            ni = bi
+            best = d
+            bi = i
+        } else if d < next {
+            next = d
+            ni = i
+        }
+    }
+    let k: f32 = if cloth { 0.3 } else { 0.07 }
+    (bi, ni, 0.5 * (1.0 - sat((next - best) / k)))
+}
+priv fn bone_end(i: u64) -> V3 {
+    if i == B_HIPS { return JOINT[B_BELLY] }
+    if i == B_BELLY { return JOINT[B_CHEST] }
+    if i == B_CHEST { return JOINT[B_NECK] }
+    if i == B_NECK { return JOINT[B_HEAD] }
+    if i == B_HEAD { return v3(0.0, 2.36, 0.02) }
+    if i == B_HAND_L { return v3(0.45, 0.62, 0.05) }
+    if i == B_HAND_R { return v3(-0.45, 0.62, 0.05) }
+    if i == B_SHIN_L { return v3(0.12, 0.0, 0.06) }
+    if i == B_SHIN_R { return v3(-0.12, 0.0, 0.06) }
+    JOINT[i + 1]
+}
+
+priv fn field(p: V3, cloth: bool) -> f32 { if cloth { dress(p) } else { flesh(p) } }
+
+/// Naive surface nets over a box of cells.
+priv fn sculpt(mut m: Mesh, lo: V3, hi: V3, cell: f32, cloth: bool, mat: f32) {
+    let nx = std.f32.ceil((hi.x - lo.x) / cell).to_u64() + 1
+    let ny = std.f32.ceil((hi.y - lo.y) / cell).to_u64() + 1
+    let nz = std.f32.ceil((hi.z - lo.z) / cell).to_u64() + 1
+    let d: Vec<f32> = Vec.with_capacity<f32>(nx * ny * nz)
+    for k in 0u64..nz {
+        for j in 0u64..ny {
+            for i in 0u64..nx {
+                d.push(field(lo.add(v3(i.to_f32(), j.to_f32(), k.to_f32()).mul(cell)), cloth))
+            }
+        }
+    }
+    let at: Vec<Vtx> = []
+    let slot: Vec<u32> = Vec.with_capacity<u32>(nx * ny * nz)
+    for k in 0u64..nz {
+        for j in 0u64..ny {
+            for i in 0u64..nx {
+                if i + 1 >= nx || j + 1 >= ny || k + 1 >= nz {
+                    slot.push(0u32)
+                    continue
+                }
+                let sum = v3(0.0, 0.0, 0.0)
+                let hits: f32 = 0.0
+                for e in 0u64..12u64 {
+                    let ca = EDGE[e * 2]
+                    let cb = EDGE[e * 2 + 1]
+                    let da = d[corner(i, j, k, ca, nx, ny)]
+                    let db = d[corner(i, j, k, cb, nx, ny)]
+                    if (da < 0.0) == (db < 0.0) { continue }
+                    let t = da / (da - db)
+                    sum = sum.add(corner_v(ca).mix(corner_v(cb), t))
+                    hits += 1.0
+                }
+                if hits < 0.5 {
+                    slot.push(0u32)
+                    continue
+                }
+                let p = lo.add(v3(i.to_f32(), j.to_f32(), k.to_f32()).add(sum.mul(1.0 / hits)).mul(cell))
+                let h: f32 = 0.004
+                let n = v3(
+                    field(v3(p.x + h, p.y, p.z), cloth) - field(v3(p.x - h, p.y, p.z), cloth),
+                    field(v3(p.x, p.y + h, p.z), cloth) - field(v3(p.x, p.y - h, p.z), cloth),
+                    field(v3(p.x, p.y, p.z + h), cloth) - field(v3(p.x, p.y, p.z - h), cloth),
+                ).norm()
+                let w = nearest_bones(p, cloth)
+                // the painted face is laid on from the front, sized to the skull
+                let q = Vtx {
+                    p, n
+                    u: if cloth { std.f32.atan2(p.z, p.x) * 0.4 } else { 0.5 + p.x / 0.27 }
+                    v: if cloth { p.y } else { 0.5 - (p.y - 2.19) / 0.36 }
+                    mat, a: w.0.to_f32(), b: w.1.to_f32(), w: maxf(w.2, 0.001)
+                }
+                at.push(q)
+                slot.push(at.len().to_u32())
+            }
+        }
+    }
+    for k in 1u64..nz - 1 {
+        for j in 1u64..ny - 1 {
+            for i in 1u64..nx - 1 {
+                let o = d[cell_at(i, j, k, nx, ny)] < 0.0
+                if o != (d[cell_at(i + 1, j, k, nx, ny)] < 0.0) {
+                    patch(mut m, at, slot[cell_at(i, j - 1, k - 1, nx, ny)], slot[cell_at(i, j, k - 1, nx, ny)], slot[cell_at(i, j, k, nx, ny)], slot[cell_at(i, j - 1, k, nx, ny)])
+                }
+                if o != (d[cell_at(i, j + 1, k, nx, ny)] < 0.0) {
+                    patch(mut m, at, slot[cell_at(i - 1, j, k - 1, nx, ny)], slot[cell_at(i, j, k - 1, nx, ny)], slot[cell_at(i, j, k, nx, ny)], slot[cell_at(i - 1, j, k, nx, ny)])
+                }
+                if o != (d[cell_at(i, j, k + 1, nx, ny)] < 0.0) {
+                    patch(mut m, at, slot[cell_at(i - 1, j - 1, k, nx, ny)], slot[cell_at(i, j - 1, k, nx, ny)], slot[cell_at(i, j, k, nx, ny)], slot[cell_at(i - 1, j, k, nx, ny)])
+                }
+            }
+        }
+    }
+}
+const EDGE: [u64; 24] = [0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7]
+priv fn cell_at(i: u64, j: u64, k: u64, nx: u64, ny: u64) -> u64 { (k * ny + j) * nx + i }
+priv fn corner(i: u64, j: u64, k: u64, c: u64, nx: u64, ny: u64) -> u64 {
+    cell_at(i + c % 2, j + (c / 2) % 2, k + c / 4, nx, ny)
+}
+priv fn corner_v(c: u64) -> V3 { v3((c % 2).to_f32(), ((c / 2) % 2).to_f32(), (c / 4).to_f32()) }
+priv fn patch(mut m: Mesh, at: Vec<Vtx>, a: u32, b: u32, c: u32, d: u32) {
+    if a == 0 || b == 0 || c == 0 || d == 0 { return }
+    let va = at[a.to_u64() - 1]
+    let vb = at[b.to_u64() - 1]
+    let vc = at[c.to_u64() - 1]
+    let vd = at[d.to_u64() - 1]
+    m.vtx(va)
+    m.vtx(vb)
+    m.vtx(vc)
+    m.vtx(va)
+    m.vtx(vc)
+    m.vtx(vd)
+}
+
+/// Wet black hair: ribbons rooted on the skull, hanging past the shoulders and over half the face.
+priv fn hair(mut m: Mesh, mut r: Rng) {
+    for i in 0u32..150u32 {
+        let a = r.range(-PI * 1.15, PI * 0.15)
+        let front = sinf(a) > 0.35
+        if front && r.chance(0.55) { continue }
+        let lift = r.range(0.15, 1.0)
+        let root = v3(cosf(a) * 0.088 * lift, 2.25 + 0.115 * (1.0 - lift * lift).sqrt(), 0.005 + sinf(a) * 0.108 * lift)
+        let l = r.range(0.35, 0.85)
+        let w = r.range(0.006, 0.016)
+        let dir = v3(cosf(a), 0.0, sinf(a))
+        let side = v3(-dir.z, 0.0, dir.x)
+        let p = root
+        let steps: u32 = 9
+        for s in 0u32..steps {
+            let t0 = s.to_f32() / steps.to_f32()
+            let t1 = (s + 1).to_f32() / steps.to_f32()
+            let sway = sinf(t0 * 9.0 + a * 5.0) * 0.008
+            let out: f32 = if s == 0 { 0.03 } else if s == 1 { 0.018 } else { 0.002 }
+            let q = p.add(dir.mul(out)).add(side.mul(sway)).add(v3(0.0, -l / steps.to_f32(), 0.0))
+            let ha = side.mul(w * (1.0 - t0 * 0.85))
+            let hb = side.mul(w * (1.0 - t1 * 0.85))
+            let bone: f32 = if t0 < 0.5 { B_HEAD.to_f32() } else { B_NECK.to_f32() }
+            strand(mut m, p.sub(ha), p.add(ha), q.add(hb), q.sub(hb), dir, t0, t1, bone)
+            p = q
+        }
+    }
+}
+priv fn strand(mut m: Mesh, a: V3, b: V3, c: V3, d: V3, n: V3, t0: f32, t1: f32, bone: f32) {
+    let q = Vtx { p: a, n, u: 0.0, v: t0, mat: HAIR, a: bone, b: B_CHEST.to_f32(), w: 0.001 + t0 * 0.35 }
+    let e = Vtx { p: b, u: 1.0, ..q }
+    let f = Vtx { p: c, u: 1.0, v: t1, w: 0.001 + t1 * 0.35, ..q }
+    let g = Vtx { p: d, v: t1, w: 0.001 + t1 * 0.35, ..q }
+    m.vtx(q)
+    m.vtx(e)
+    m.vtx(f)
+    m.vtx(q)
+    m.vtx(f)
+    m.vtx(g)
+}
+
+pub fn sculpt_hush(mut m: Mesh, mut r: Rng) -> Part {
+    m.begin()
+    sculpt(mut m, v3(-0.52, -0.02, -0.18), v3(0.52, 2.05, 0.22), 0.0145, false, SKIN)
+    // finer over the face; it is the part you'll see up close
+    sculpt(mut m, v3(-0.13, 1.99, -0.15), v3(0.13, 2.4, 0.17), 0.0062, false, SKIN)
+    sculpt(mut m, v3(-0.45, 0.0, -0.43), v3(0.45, 1.84, 0.43), 0.02, true, DRESS)
+    hair(mut m, mut r)
+    m.end()
+}
+
+/// Joint angles, plus where the whole thing stands.
+@derive(Copy)
+pub struct Pose { rot: [V3; 16], lift: f32 = 0.0 }
+pub fn Pose.still() -> Pose { Pose { rot: [V3 { x: 0.0, y: 0.0, z: 0.0 }; 16] } }
+pub fn Pose.mix(a: Pose, b: Pose, t: f32) -> Pose {
+    let o = a
+    for i in 0u64..BONES { o.rot[i] = a.rot[i].mix(b.rot[i], t) }
+    o.lift = mixf(a.lift, b.lift, t)
+    o
+}
+
+/// Writes one skinning matrix per bone.
+pub fn Pose.push(p: Pose, root: M4, mut out: Vec<f32>) {
+    let w: [M4; 16] = [M4.id(); 16]
+    for i in 0u64..BONES {
+        let r = p.rot[i]
+        let local = M4.rot_y(r.y).mul(M4.rot_x(r.x)).mul(M4.rot_z(r.z))
+        let j = JOINT[i]
+        if i == 0 {
+            w[0] = root.mul(M4.at(v3(j.x, j.y + p.lift, j.z))).mul(local)
+        } else {
+            let up = PARENT[i]
+            let off = j.sub(JOINT[up])
+            let par = w[up]
+            w[i] = par.mul(M4.at(off)).mul(local)
+        }
+    }
+    for i in 0u64..BONES {
+        let j = JOINT[i]
+        let m = w[i].mul(M4.at(j.mul(-1.0)))
+        m.push(mut out)
+    }
+}
+
+/// How it holds itself. `t` is its own clock, already chopped to a few frames a second.
+pub fn pose_walk(t: f32, reach: f32) -> Pose {
+    let p = Pose.still()
+    let s = sinf(t * 5.2)
+    let c = cosf(t * 5.2)
+    p.rot[B_HIPS] = v3(0.12, s * 0.12, s * 0.07)
+    p.rot[B_BELLY] = v3(0.16, -s * 0.1, 0.0)
+    p.rot[B_CHEST] = v3(0.22, -s * 0.16, -s * 0.06)
+    p.rot[B_NECK] = v3(-0.1, 0.0, 0.18 + sinf(t * 1.7) * 0.1)
+    p.rot[B_HEAD] = v3(-0.36, sinf(t * 0.9) * 0.25, 0.35 + sinf(t * 2.3) * 0.12)
+    p.rot[B_LEG_L] = v3(-s * 0.45, 0.0, 0.0)
+    p.rot[B_LEG_R] = v3(s * 0.45, 0.0, 0.0)
+    p.rot[B_SHIN_L] = v3(maxf(0.0, c) * 0.7, 0.0, 0.0)
+    p.rot[B_SHIN_R] = v3(maxf(0.0, -c) * 0.7, 0.0, 0.0)
+    p.rot[B_ARM_L] = v3(mixf(s * 0.25, -1.35, reach), 0.0, 0.05 - reach * 0.2)
+    p.rot[B_ARM_R] = v3(mixf(-s * 0.25, -1.15, reach), 0.0, -0.05 + reach * 0.2)
+    p.rot[B_FORE_L] = v3(-0.25 - reach * 0.35, 0.0, 0.0)
+    p.rot[B_FORE_R] = v3(-0.35 - reach * 0.45, 0.0, 0.0)
+    p.rot[B_HAND_L] = v3(-0.2 + reach * 0.9, sinf(t * 7.0) * 0.1, 0.0)
+    p.rot[B_HAND_R] = v3(-0.3 + reach * 0.8, sinf(t * 6.0) * 0.1, 0.0)
+    p.lift = -0.04 - absf(s) * 0.03
+    p
+}
+pub fn pose_stand(t: f32, tilt: f32) -> Pose {
+    let p = Pose.still()
+    let b = sinf(t * 1.1) * 0.02
+    p.rot[B_BELLY] = v3(0.05 + b, 0.0, 0.0)
+    p.rot[B_CHEST] = v3(0.1 + b, 0.0, 0.0)
+    p.rot[B_NECK] = v3(0.05, 0.0, tilt * 0.45)
+    p.rot[B_HEAD] = v3(-0.12, 0.0, tilt * 0.75)
+    p.rot[B_ARM_L] = v3(0.05, 0.0, -0.1)
+    p.rot[B_ARM_R] = v3(0.05, 0.0, 0.1)
+    p.rot[B_FORE_L] = v3(-0.12, 0.0, 0.0)
+    p.rot[B_FORE_R] = v3(-0.12, 0.0, 0.0)
+    p
+}
+/// Bent double, face level with yours.
+pub fn pose_lean(t: f32) -> Pose {
+    let p = pose_stand(t, 0.0)
+    p.rot[B_HIPS] = v3(0.5, 0.0, 0.0)
+    p.rot[B_BELLY] = v3(0.45, 0.0, 0.0)
+    p.rot[B_CHEST] = v3(0.4, 0.0, 0.0)
+    p.rot[B_NECK] = v3(-0.55, 0.0, 0.2)
+    p.rot[B_HEAD] = v3(-0.7, sinf(t * 0.8) * 0.15, 0.4 + sinf(t * 1.9) * 0.2)
+    p.rot[B_LEG_L] = v3(-0.5, 0.0, 0.0)
+    p.rot[B_LEG_R] = v3(-0.5, 0.0, 0.0)
+    p.rot[B_ARM_L] = v3(-1.1, 0.0, 0.25)
+    p.rot[B_ARM_R] = v3(-1.1, 0.0, -0.25)
+    p
+}
+
+/// Where the face is, for a given root: the camera is dragged here when it catches you.
+pub fn face_of(root: M4, p: Pose) -> V3 {
+    let m = root.mul(M4.at(v3(0.0, JOINT[0].y + p.lift, 0.0)))
+    m = m.mul(M4.rot_x(p.rot[0].x)).mul(M4.at(JOINT[1].sub(JOINT[0]))).mul(M4.rot_x(p.rot[1].x))
+    m = m.mul(M4.at(JOINT[2].sub(JOINT[1]))).mul(M4.rot_x(p.rot[2].x))
+    m = m.mul(M4.at(JOINT[3].sub(JOINT[2]))).mul(M4.rot_x(p.rot[3].x))
+    m = m.mul(M4.at(JOINT[4].sub(JOINT[3]))).mul(M4.rot_x(p.rot[4].x))
+    m.pt(v3(0.0, 0.1, 0.1))
+}
+
+test "the figure is solid and every vertex hangs off a real bone" {
+    let m = Mesh.new()
+    let r = Rng { s: 7u32 }
+    let part = sculpt_hush(mut m, mut r)
+    assert part.count > 20000
+    assert part.count < 700000
+    let i: u64 = 0
+    let top: f32 = 0.0
+    while i < m.data.len() {
+        assert m.data[i + 9] < 16.0 && m.data[i + 10] < 16.0
+        top = maxf(top, m.data[i + 1])
+        i += STRIDE
+    }
+    assert top > 2.3 && top < 2.5
+}
+test "a still pose leaves the body where it was sculpted" {
+    let out: Vec<f32> = []
+    Pose.still().push(M4.id(), mut out)
+    assert out.len() == 256
+    for b in 0u64..BONES {
+        assert absf(out[b * 16 + 12]) + absf(out[b * 16 + 13]) + absf(out[b * 16 + 14]) < 0.0001
+    }
+}

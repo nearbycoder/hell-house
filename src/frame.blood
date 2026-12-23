@@ -1,0 +1,385 @@
+namespace hh;
+
+const NO_SHADOW: f32 = 1.0
+const GLASS_ONLY: f32 = 2.0
+const NOT_IN_GLASS: f32 = 4.0
+
+/// Everything the page needs to draw one frame.
+pub struct Frame {
+    g: Vec<f32> = []
+    mats: Vec<f32> = []
+    draws: Vec<f32> = []
+    lights: Vec<f32> = []
+}
+
+priv fn Frame.draw(mut f: Frame, p: Part, m: M4, mat: f32, tint: V3, glow: f32, flags: f32) {
+    let row: [f32; 12] = [p.first.to_f32(), p.count.to_f32(), (f.mats.len() / 16).to_f32(), mat, tint.x, tint.y, tint.z, glow, flags, 0.0, 0.0, 0.0]
+    for v in row { f.draws.push(v) }
+    m.push(mut f.mats)
+}
+priv fn Frame.put(mut f: Frame, p: Part, m: M4) { f.draw(p, m, -1.0, v3(1.0, 1.0, 1.0), 0.0, 0.0) }
+
+priv fn stand_at(x: f32, y: f32, z: f32, yaw: f32) -> M4 { M4.at(v3(x, y, z)).mul(M4.rot_y(yaw)) }
+
+pub fn Game.lamp_glow(g: Game, i: u64) -> f32 {
+    let l = g.h.lamps[i]
+    let n = wobble(g.t * 7.0 + l.seed)
+    let k = if i == L_TV {
+        0.5 + 0.9 * wobble(g.t * 17.0) * wobble(g.t * 5.0 + 9.0)
+    } else if l.flame {
+        0.72 + 0.4 * n
+    } else if i == L_CELLAR {
+        // a bad connection
+        if wobble(g.t * 2.3 + 4.0) > 0.72 { 0.12 + 0.9 * wobble(g.t * 31.0) } else { 1.0 }
+    } else { 1.0 }
+    // flames shrink from it
+    let shy = if g.it.shown() && g.it.mode != Mode.Mirror { smooth(0.6, 5.0, g.it.p.dist(l.p)) } else { 1.0 }
+    let base: f32 = if i == L_TV { 1.6 } else if i == L_DAWN { 9.0 } else { l.k }
+    base * k * l.on * (0.25 + 0.75 * shy)
+}
+
+pub fn Game.frame(mut g: Game, mut f: Frame) {
+    f.mats.clear()
+    f.draws.clear()
+    f.lights.clear()
+    f.g.clear()
+    let id = M4.id()
+    let white = v3(1.0, 1.0, 1.0)
+    f.put(g.h.fixed, id)
+    f.draw(g.h.props.glass, id, -1.0, white, g.flash, NO_SHADOW)
+    f.draw(g.h.props.mirror, id, -1.0, white, 0.0, NO_SHADOW + NOT_IN_GLASS)
+    for d in g.h.doors { f.put(d.part, M4.at(d.hinge).mul(M4.rot_y(d.base - d.ang))) }
+    for q in g.h.pics { f.draw(g.h.props.unit, q.m, if q.wrong { q.alt } else { q.layer }, white, 0.0, NO_SHADOW) }
+
+    // flames
+    for i in 0u64..g.h.lamps.len() {
+        let l = g.h.lamps[i]
+        if !l.flame || i == L_FURNACE || l.on < 0.03 { continue }
+        let s = (0.7 + 0.5 * wobble(g.t * 9.0 + l.seed)) * l.on
+        let lean = (wobble(g.t * 3.0 + l.seed * 2.0) - 0.5) * 0.3
+        f.draw(g.h.props.flame, M4.at(l.p).mul(M4.rot_z(lean)).mul(M4.scale(v3(1.0, s * 1.25, 1.0))), -1.0, white, 1.0, NO_SHADOW)
+    }
+
+    // furniture that can be moved
+    let c = g.h.props.chair
+    f.put(c, stand_at(6.7, 0.0, 6.0, PI / 2.0))
+    if g.keep.chairs < 2 {
+        f.put(c, stand_at(-1.0, 0.0, -4.45, 0.0))
+        f.put(c, stand_at(0.0, 0.0, -4.45, 0.12))
+        f.put(c, stand_at(-1.0, 0.0, -2.75, PI))
+        f.put(c, stand_at(0.05, 0.0, -2.7, PI - 0.1))
+    } else {
+        f.put(c, stand_at(-0.55, 0.78, -3.75, 0.7))
+        f.put(c, stand_at(-0.5, 1.25, -3.55, 2.3).mul(M4.rot_x(PI)).mul(M4.at(v3(0.0, -0.9, 0.0))))
+        f.put(c, stand_at(-0.45, 2.15, -3.6, 1.2).mul(M4.rot_z(0.5)))
+        f.put(c, stand_at(1.5, 0.0, -4.05, PI / 2.0))
+    }
+    f.put(c, stand_at(11.0, DOWN, 11.7, 0.0).mul(M4.scale(v3(0.72, 0.72, 0.72))))
+    let rk = sinf(g.t * 1.9) * g.rock
+    f.put(g.h.props.rocker, stand_at(-5.0, 0.0, 7.9, 2.4).mul(M4.rot_x(rk)))
+    let fm = match g.keep.form {
+        0 => stand_at(-8.2, UP, 4.4, 0.4)
+        1 | 2 => stand_at(-4.3, UP, 1.55, 0.2)
+        3 => stand_at(2.5, 0.0, 0.75, 0.6)
+        _ => stand_at(-8.3, UP, 0.0, PI / 2.0)
+    }
+    f.put(g.h.props.form, fm)
+    if g.keep.bed == 0 { f.put(g.h.props.sheet, stand_at(-4.12, UP + 0.57, 5.38, PI)) }
+    f.put(g.h.props.ball, M4.at(v3(6.4 + sinf(g.t * 0.13) * 0.4, UP + 0.1, 2.9)).mul(M4.rot_z(-sinf(g.t * 0.13) * 4.4)))
+    let lid = if g.beat == Beat.Key { g.lid } else if after(g.beat, Beat.Hide) { 1.0 } else { 0.0 }
+    f.put(g.h.props.boxlid, M4.at(v3(7.97, UP + 0.97, 1.7)).mul(M4.rot_y(PI)).mul(M4.rot_z(lid * 1.7)))
+    if g.keep.tape2 && !g.keep.nora_key { f.put(g.h.props.key, stand_at(2.24, UP + 0.852, -3.98, 0.8)) }
+    if g.beat == Beat.Key { f.put(g.h.props.key, stand_at(7.9, UP + 0.978, 1.68, 1.2)) }
+    if !g.me.torch { f.put(g.h.props.torch, stand_at(2.75, 0.875, 7.68, 0.9)) }
+    f.put(g.h.props.chandelier, M4.at(v3(0.2, TOP, 5.0)).mul(M4.rot_z(sinf(g.t * 0.5) * 0.012)))
+    // the clock keeps your time
+    let fc = M4.at(AT_CLOCK.sub(v3(0.28, 0.0, 0.0))).mul(M4.rot_y(-PI / 2.0))
+    f.put(g.h.props.hand_hour, fc.mul(M4.rot_z(-(g.hour + g.minute / 60.0) / 12.0 * TAU)))
+    f.put(g.h.props.hand_minute, fc.mul(M4.rot_z(-g.minute / 60.0 * TAU)))
+    f.put(g.h.props.pendulum, M4.at(v3(2.64, 1.55, 4.4)).mul(M4.rot_y(-PI / 2.0)).mul(M4.rot_z(sinf(g.t * PI) * 0.12)))
+
+    let ps = g.pose()
+    let root = g.it_root()
+    if g.it.shown() {
+        let row: [f32; 12] = [
+            g.body.first.to_f32(), g.body.count.to_f32(), (f.mats.len() / 16).to_f32(), -1.0, 1.0, 1.0, 1.0, 0.0
+            if g.it.mode is .Mirror { GLASS_ONLY + NO_SHADOW } else { 0.0 }, g.it.ghost, 0.0, 0.0
+        ]
+        for v in row { f.draws.push(v) }
+        ps.push(root, mut f.mats)
+    }
+
+    // the camera
+    let e = g.eye()
+    let fw = g.fwd()
+    let roll: f32 = 0.0
+    if g.beat == Beat.Title {
+        let k = g.t * 0.05
+        e = v3(0.75 + sinf(k) * 0.3, 1.35, 7.7 + cosf(k * 0.7) * 0.3)
+        fw = v3(-0.12 + sinf(k * 1.3) * 0.05, 0.27, -1.0).norm()
+    }
+    if g.it.mode is .Caught {
+        fw = face_of(root, ps).sub(e).norm()
+        roll = sinf(g.t * 33.0) * 0.05
+    }
+    if g.shake > 0.0 {
+        let a = g.shake * g.shake * 0.05
+        fw = fw.add(v3(sinf(g.t * 71.0), sinf(g.t * 83.0), sinf(g.t * 67.0)).mul(a)).norm()
+    }
+    let right = fw.cross(v3(0.0, 1.0, 0.0)).norm()
+    let up = right.cross(fw)
+    let r2 = right.mul(cosf(roll)).add(up.mul(sinf(roll)))
+    let u2 = up.mul(cosf(roll)).sub(right.mul(sinf(roll)))
+
+    // the torch in your hand
+    let near = if g.it.shown() && g.it.mode != Mode.Mirror { g.it.p.dist(g.me.p) } else { 99.0 }
+    let want: f32 = if g.me.torch && g.me.lit && g.beat != Beat.Title { 1.0 } else { 0.0 }
+    let fail = smooth(6.5, 1.5, near)
+    let stutter: f32 = if wobble(g.t * 11.0) < fail * 0.62 { 0.12 } else { 1.0 }
+    g.me.beam = want * stutter * (1.0 - fail * 0.25)
+    let sway = v3(sinf(g.me.bob * PI * 2.0) * 0.012, sinf(g.me.bob * PI * 4.0) * 0.008 + sinf(g.t * 1.3) * 0.003, 0.0)
+    let tp = e.add(right.mul(0.21 + sway.x)).add(up.mul(-0.2 + sway.y)).add(fw.mul(0.34))
+    let aim = e.add(fw.mul(9.0)).sub(tp).norm()
+    if g.me.torch && g.me.hidden == 0 && g.beat != Beat.Title && !after(g.beat, Beat.Out) {
+        let hold = M4 { x: right, y: up, z: fw.mul(-1.0), t: tp }.mul(M4.scale(v3(0.72, 0.72, 0.85)))
+        f.draw(g.h.props.torch, hold, -1.0, white, want, NO_SHADOW + NOT_IN_GLASS)
+    }
+
+    // nearest burning things light the scene
+    let used: [bool; 16] = [false; 16]
+    for _ in 0u32..6u32 {
+        let best: f32 = 0.02
+        let at: u64 = 99
+        for i in 0u64..g.h.lamps.len() {
+            if used[i] { continue }
+            let l = g.h.lamps[i]
+            if l.on < 0.02 { continue }
+            let d = l.p.dist(e)
+            if d > l.r + 13.0 { continue }
+            let far: f32 = if absf(l.p.y - e.y) > 3.0 { 0.25 } else { 1.0 }
+            let s = l.k.max(0.6) * far / (1.0 + d * d * 0.05)
+            if s > best {
+                best = s
+                at = i
+            }
+        }
+        if at == 99 { break }
+        used[at] = true
+        let l = g.h.lamps[at]
+        let j = v3(wobble(g.t * 5.0 + l.seed) - 0.5, wobble(g.t * 6.0 + l.seed + 5.0) - 0.5, 0.0).mul(if l.flame { 0.012 } else { 0.0 })
+        let k = g.lamp_glow(at)
+        let p = l.p.add(j)
+        let row: [f32; 12] = [p.x, p.y, p.z, l.r, l.c.x * k, l.c.y * k, l.c.z * k, at.to_f32(), 0.0, 0.0, 0.0, 0.0]
+        for v in row { f.lights.push(v) }
+    }
+
+    // whatever light there is near it finds its face
+    if g.it.shown() && near < 4.5 && !(g.it.mode is .Mirror) {
+        let face = face_of(root, ps)
+        let to = e.sub(face).norm()
+        let k = smooth(4.5, 0.8, near) * (0.16 + 0.05 * wobble(g.t * 13.0)) * (if g.it.mode is .Caught { 2.6 } else { 1.0 })
+        let p = face.add(to.mul(0.42)).add(v3(0.0, -0.3, 0.0))
+        let row: [f32; 12] = [p.x, p.y, p.z, 1.7, 0.95 * k, 0.9 * k, 0.82 * k, 99.0, 0.0, 0.0, 0.0, 0.0]
+        for v in row { f.lights.push(v) }
+    }
+
+    let hid: f32 = if g.me.hidden != 0 { 1.0 } else { 0.0 }
+    let wet: f32 = 0.2
+    for q in g.h.rooms { if q.id == g.room { wet = q.wet } }
+    let glass: f32 = if g.beat != Beat.Title && e.x > -2.0 && e.x < 2.5 && e.z < -1.2 && e.z > -6.3 && e.y > 3.6 { 1.0 } else { 0.0 }
+    let lock: f32 = if g.beat != Beat.Title && g.beat != Beat.Credits && !g.paused { 1.0 } else { 0.0 }
+    let calm: f32 = if g.opts.calm { 1.0 } else { 0.0 }
+    let row: [f32; 48] = [
+        e.x, e.y, e.z, g.t
+        fw.x, fw.y, fw.z, 1.06 - g.dread * 0.05 + (if g.me.running { 0.05 } else { 0.0 })
+        r2.x, r2.y, r2.z, g.dread
+        u2.x, u2.y, u2.z, hid
+        tp.x, tp.y, tp.z, g.me.beam
+        aim.x, aim.y, aim.z, g.flash
+        g.fade, if g.white { 1.0 } else { 0.0 }, g.glitch * (if g.opts.calm { 0.3 } else { 1.0 }), glass
+        lock, wet, g.opts.volume, calm
+        near, g.me.p.y, if g.paused { 1.0 } else { 0.0 }, order_of(g.beat)
+        g.opts.sens, if g.opts.hunted { 1.0 } else { 0.0 }, g.keep.caught.to_f32(), g.keep.answered.to_f32()
+        g.room.to_f32(), g.say.to_f32(), g.me.p.x, g.me.p.z
+        0.0, 0.0, 0.0, 0.0
+    ]
+    for v in row { f.g.push(v) }
+    let _ = g.keep.form
+}
+priv fn order_of(b: Beat) -> f32 {
+    let list: [Beat; 22] = [.Title, .Prologue, .Arrive, .Torch, .Ringing, .Speak1, .Tape1, .Up, .Bath, .Mirror, .Nora, .Key, .Hide, .Roam, .Cellar, .Furnace, .LastCall, .Choice, .Silent, .Out, .Spoke, .Credits]
+    for i in 0u64..22u64 { if list[i] == b { return i.to_f32() } }
+    0.0
+}
+
+// ── words on the glass ─────────────────────────────────────────────────────────────────────────
+
+pub fn Game.caption(g: Game) -> str {
+    if g.say < 0 { return "" }
+    let l = LINES[g.say.to_u64()]
+    let k = l.first
+    for i in l.first..l.first + l.cues { if CUES[i] <= g.say_t { k = i } }
+    cue_text(k).clone()
+}
+
+priv fn Game.menu_rows(g: Game) -> Vec<str> {
+    if g.menu == 1 {
+        let v = (g.opts.volume * 10.0 + 0.5).to_u64()
+        let s = (g.opts.sens * 10.0 + 0.5).to_u64()
+        let calm = if g.opts.calm { "reduced" } else { "full" }
+        let hunt = if g.opts.hunted { "yes" } else { "no" }
+        return ["volume   $v", "look speed   $s", "flashing   $calm", "it can catch you   $hunt", "back"]
+    }
+    if g.beat == Beat.Title { return ["go inside", "settings"] }
+    ["go back in", "settings", "leave the house"]
+}
+priv fn Game.row_y(g: Game, i: u64) -> f32 {
+    let s = g.u.h / 720.0
+    let top: f32 = if g.beat == Beat.Title { 470.0 } else { 330.0 }
+    (top + i.to_f32() * 46.0) * s
+}
+priv fn Game.row_hit(g: Game, i: u64, px: f32, py: f32) -> bool {
+    let s = g.u.h / 720.0
+    absf(py - g.row_y(i) + 9.0 * s) < 22.0 * s && absf(px - g.u.w * 0.5) < 230.0 * s
+}
+
+pub fn Game.menus(mut g: Game, i: Input, dt: f32) {
+    if g.beat == Beat.Credits {
+        if g.bt > 34.0 || g.bt > 4.0 && (i.click || i.use_it || i.esc) { g.reset() }
+        return
+    }
+    if g.paused && i.esc {
+        g.paused = false
+        return
+    }
+    if !i.click { return }
+    let n = g.menu_rows().len()
+    for k in 0u64..n {
+        if !g.row_hit(k, i.px, i.py) { continue }
+        g.snd(S_CLICK, 0.6)
+        if g.menu == 1 {
+            let left = i.px < g.u.w * 0.5
+            match k {
+                0 => g.opts.volume = step_by(g.opts.volume, left, 0.0, 1.0)
+                1 => g.opts.sens = step_by(g.opts.sens, left, 0.2, 3.0)
+                2 => g.opts.calm = !g.opts.calm
+                3 => g.opts.hunted = !g.opts.hunted
+                _ => g.menu = 0
+            }
+        } else if k == 1 {
+            g.menu = 1
+        } else if k == 0 {
+            if g.beat == Beat.Title {
+                g.go(Beat.Prologue)
+                g.fade = 1.0
+                g.fade_to = 1.0
+            }
+            g.paused = false
+        } else {
+            g.event(5.0, 0, 0.0, 0.0, v3(0.0, 0.0, 0.0), 0.0)
+            g.hush_up()
+            g.reset()
+        }
+        return
+    }
+    let _ = dt
+}
+priv fn step_by(x: f32, down: bool, lo: f32, hi: f32) -> f32 {
+    let y = if down { x - 0.1 } else { x + 0.1 }
+    if y > hi + 0.01 { lo } else if y < lo - 0.01 { hi } else { y }
+}
+
+pub fn Game.hud(mut g: Game, i: Input) {
+    g.u.q.clear()
+    let s = g.u.h / 720.0
+    let w = g.u.w
+    let hh = g.u.h
+    if g.beat == Beat.Title {
+        let a = smooth(0.8, 3.5, g.bt)
+        let tremble: f32 = if wobble(g.t * 3.0) > 0.8 { 0.02 } else { 0.004 }
+        g.u.centre(F_TITLE, 118.0 * s, 250.0 * s, "HELL HOUSE", BLOOD.fade(a), tremble)
+        g.u.centre(F_BODY, 23.0 * s, 306.0 * s, "It has no voice of its own.", BONE.fade(a * 0.85), 0.0)
+        g.u.centre(F_BODY, 15.0 * s, 676.0 * s, "Headphones on. Lights off. Contains sudden loud noises, flashing light and a missing child.", DIM.fade(a), 0.0)
+        if g.bt > 2.0 { g.rows(i, a) }
+        return
+    }
+    if g.beat == Beat.Credits {
+        g.credits(s)
+        return
+    }
+    if g.paused {
+        g.u.rect(0.0, 0.0, w, hh, Ink { r: 0.0, g: 0.0, b: 0.0, a: 0.72 })
+        g.u.centre(F_TITLE, 60.0 * s, 230.0 * s, "It is waiting.", BLOOD, 0.01)
+        g.rows(i, 1.0)
+        return
+    }
+    // whatever is being said
+    let c = g.caption()
+    if !c.is_empty() {
+        let who = line_who(g.say.to_u32())
+        let y = if g.beat == Beat.Choice || g.beat == Beat.Speak1 { 560.0 * s } else { 590.0 * s }
+        if !who.is_empty() { g.u.centre(F_BODY, 14.0 * s, y - 28.0 * s, who, DIM, 0.0) }
+        let ink = if who.is_empty() { Ink { r: 0.78, g: 0.2, b: 0.16, a: 1.0 } } else { BONE }
+        let _ = g.u.block(F_BODY, 24.0 * s, y, w * 0.62, c, ink)
+    }
+    if g.beat == Beat.Prologue {
+        if g.bt > 2.0 { g.u.centre(F_BODY, 13.0 * s, 700.0 * s, "E  skip", DIM.fade(0.5), 0.0) }
+        return
+    }
+    if !g.goal.is_empty() {
+        let a = smooth(0.0, 1.2, g.goal_t) * smooth(9.0, 7.0, g.goal_t)
+        let t = g.goal.clone()
+        g.u.centre(F_BODY, 26.0 * s, 96.0 * s, t, BONE.fade(a), 0.0)
+    }
+    if g.note_t > 0.0 {
+        let t = g.note.clone()
+        g.u.centre(F_BODY, 20.0 * s, 470.0 * s, t, BONE.fade(g.note_t), 0.0)
+    }
+    if (g.beat == Beat.Choice || g.beat == Beat.Speak1) && g.step == 1 {
+        let throb = 0.7 + 0.3 * sinf(g.t * 5.0)
+        g.u.centre(F_TITLE, 40.0 * s, 662.0 * s, "E   ANSWER", Ink { r: 0.86, g: 0.09, b: 0.06, a: throb }, 0.012)
+        g.u.centre(F_BODY, 17.0 * s, 692.0 * s, "or say nothing", DIM, 0.0)
+        return
+    }
+    let p = g.prompt()
+    if !p.is_empty() {
+        g.u.centre(F_BODY, 21.0 * s, if g.me.hidden != 0 { 690.0 * s } else { 414.0 * s }, "E   $p", BONE.fade(if g.me.hidden != 0 { 0.5 } else { 0.92 }), 0.0)
+    } else if g.me.hidden == 0 {
+        g.u.rect(w * 0.5 - 1.2 * s, hh * 0.5 - 1.2 * s, 2.4 * s, 2.4 * s, BONE.fade(0.35))
+    }
+    if g.beat == Beat.Torch && g.bt > 4.0 { g.u.centre(F_BODY, 15.0 * s, 690.0 * s, "WASD  walk     SHIFT  run     C  crouch     E  touch", DIM.fade(smooth(4.0, 6.0, g.bt)), 0.0) }
+    if g.beat == Beat.Ringing && g.bt < 9.0 { g.u.centre(F_BODY, 15.0 * s, 690.0 * s, "F  torch", DIM.fade(smooth(9.0, 7.0, g.bt)), 0.0) }
+}
+
+priv fn Game.rows(mut g: Game, i: Input, a: f32) {
+    let s = g.u.h / 720.0
+    let rows = g.menu_rows()
+    for k in 0u64..rows.len() {
+        let hot = g.row_hit(k, i.px, i.py)
+        let y = g.row_y(k)
+        let t = rows[k].clone()
+        g.u.centre(F_BODY, 29.0 * s, y, t, (if hot { Ink { r: 0.9, g: 0.12, b: 0.08, a: 1.0 } } else { BONE }).fade(a), if hot { 0.02 } else { 0.0 })
+    }
+}
+
+priv fn Game.credits(mut g: Game, s: f32) {
+    let t = g.bt
+    let spoke = g.keep.answered > 0 && g.step == 0 && !g.white
+    let ink = if g.white { Ink { r: 0.12, g: 0.1, b: 0.09, a: 1.0 } } else { BONE }
+    let a = smooth(1.0, 3.0, t) * smooth(13.0, 11.0, t)
+    if g.white {
+        g.u.centre(F_TITLE, 46.0 * s, 330.0 * s, "Ellis Marrow, aged nine, was found.", ink.fade(a), 0.0)
+        g.u.centre(F_BODY, 22.0 * s, 378.0 * s, "She had only ever needed him to stop calling.", ink.fade(a), 0.0)
+    } else {
+        g.u.centre(F_TITLE, 46.0 * s, 330.0 * s, "Somewhere, a telephone is ringing.", ink.fade(a), if spoke { 0.01 } else { 0.0 })
+        let n = g.keep.answered
+        let word = if n == 1 { "once" } else { "twice" }
+        g.u.centre(F_BODY, 22.0 * s, 378.0 * s, "You answered it $word. It only needed the last one.", ink.fade(a), 0.0)
+    }
+    let b = smooth(13.5, 15.5, t) * smooth(34.0, 32.0, t)
+    g.u.centre(F_TITLE, 70.0 * s, 210.0 * s, "HELL HOUSE", (if g.white { ink } else { BLOOD }).fade(b), 0.004)
+    g.u.centre(F_BODY, 20.0 * s, 290.0 * s, "Written in Blood. Drawn with WebGPU.", ink.fade(b), 0.0)
+    g.u.centre(F_BODY, 20.0 * s, 330.0 * s, "Voices invented with Qwen3-TTS and cloned with NeuTTS Mini 1.", ink.fade(b), 0.0)
+    g.u.centre(F_BODY, 20.0 * s, 360.0 * s, "Sounds by MOSS-SoundEffect. Paintings by FLUX.", ink.fade(b), 0.0)
+    g.u.centre(F_BODY, 20.0 * s, 420.0 * s, "Nobody in this house was ever real.", ink.fade(b), 0.0)
+}

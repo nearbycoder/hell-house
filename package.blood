@@ -1,0 +1,10 @@
+/// Hell House: the whole game (world, physics, the thing that hunts you, the story, the HUD) as one
+/// freestanding wasm module. It imports nothing from the host. The page hands it input and copies out
+/// a frame: matrices, lights, draws, HUD glyphs and sound cues.
+Package {
+    name: "hell-house"
+    src: "src"
+    entry: "hh.root"
+    caps: []
+    ffi: Ffi { symbols: ["hh_*"] }
+}

@@ -1,0 +1,373 @@
+namespace hh;
+
+/// What the Hush is doing.
+@derive(Copy, Eq)
+pub enum Mode { Off, Still, Mirror, March, Wander, Search, Hunt, Caught, Come }
+
+pub struct Hush {
+    mode: Mode = Mode.Off
+    p: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
+    yaw: f32 = 0.0
+    path: Vec<V3> = []
+    t: f32 = 0.0
+    walk: f32 = 0.0
+    reach: f32 = 0.0
+    tilt: f32 = 0.0
+    lean: f32 = 0.0
+    lost: f32 = 0.0
+    wait: f32 = 0.0
+    step: f32 = 0.0
+    mutter: f32 = 8.0
+    ghost: f32 = 0.0
+    saw_hide: bool = false
+    twitch: f32 = 0.0
+    grace: f32 = 0.0
+}
+pub fn Hush.shown(q: Hush) -> bool { q.mode != Mode.Off }
+
+/// The nearest place on its map to a point, preferring ones with a clear line.
+pub fn House.node(h: House, p: V3) -> u64 {
+    let best: f32 = 1000.0
+    let at: u64 = 0
+    let e = p.add(v3(0.0, 1.2, 0.0))
+    for i in 0u64..h.nav.len() {
+        let n = h.nav[i]
+        let d = p.flat_dist(n) + absf(p.y - n.y) * 4.0
+        if d > best { continue }
+        if d > 0.8 && !h.sees(e, n.add(v3(0.0, 1.2, 0.0))) { d += 7.0 }
+        if d < best {
+            best = d
+            at = i
+        }
+    }
+    at
+}
+
+/// Shortest way from one node to another, as places to walk through.
+pub fn House.route(h: House, a: u64, b: u64) -> Vec<V3> {
+    let n = h.nav.len()
+    let dist: Vec<f32> = [1000000.0 for _ in 0u64..n]
+    let from: Vec<u64> = [n for _ in 0u64..n]
+    let done: Vec<bool> = [false for _ in 0u64..n]
+    dist[a] = 0.0
+    for _ in 0u64..n {
+        let k: u64 = n
+        for i in 0u64..n {
+            if !done[i] && (k == n || dist[i] < dist[k]) { k = i }
+        }
+        if k == n || dist[k] > 100000.0 { break }
+        done[k] = true
+        for l in h.links {
+            let x = l.0.to_u64()
+            let y = l.1.to_u64()
+            let o = if x == k { y } else if y == k { x } else { continue }
+            let d = dist[k] + h.nav[k].dist(h.nav[o])
+            if d < dist[o] {
+                dist[o] = d
+                from[o] = k
+            }
+        }
+    }
+    let out: Vec<V3> = []
+    let k = b
+    while k != n {
+        out.push(h.nav[k])
+        k = from[k]
+    }
+    out.reverse()
+    out
+}
+
+pub fn Game.send(mut g: Game, to: u64) {
+    let a = g.h.node(g.it.p)
+    g.it.path = g.h.route(a, to)
+}
+
+/// Follows its path. True when it has arrived.
+priv fn Game.follow(mut g: Game, speed: f32, dt: f32) -> bool {
+    if g.it.path.is_empty() { return true }
+    let to = g.it.path[0]
+    let d = to.sub(g.it.p)
+    let l = V3.len(d)
+    if l < 0.12 {
+        let rest: Vec<V3> = []
+        for i in 1u64..g.it.path.len() { rest.push(g.it.path[i]) }
+        g.it.path = move rest
+        return g.it.path.is_empty()
+    }
+    g.stepping(d, speed, dt)
+    g.it.p = g.it.p.add(d.mul(minf(1.0, speed * dt / l)))
+    g.doors_for_it()
+    false
+}
+priv fn Game.stepping(mut g: Game, d: V3, speed: f32, dt: f32) {
+    if d.x * d.x + d.z * d.z > 0.0001 {
+        g.it.yaw += clampf(turn(g.it.yaw, std.f32.atan2(d.x, d.z)), -5.0 * dt, 5.0 * dt)
+    }
+    g.it.walk += dt * (0.55 + speed * 0.42)
+    g.it.step += speed * dt
+    if g.it.step > 0.85 {
+        g.it.step = 0.0
+        let n = (g.rng.next() * 2.99).to_u32()
+        g.snd_at(S_HSTEP1 + n, 0.75, g.it.p)
+    }
+}
+/// Doors don't slow it down.
+priv fn Game.doors_for_it(mut g: Game) {
+    for i in 1u64..8u64 {
+        let d = g.h.doors[i]
+        if d.locked || absf(d.to) > 0.1 { continue }
+        let c = d.hole.lo.mix(d.hole.hi, 0.5)
+        if g.it.p.flat_dist(c) < 1.1 && absf(g.it.p.y - d.hole.lo.y) < 1.0 {
+            g.swing(i, 1.5, 3.2)
+            g.snd_at(S_CREAK2, 0.8, c)
+        }
+    }
+}
+
+pub fn Game.vanish(mut g: Game) {
+    g.it.mode = Mode.Off
+    g.it.path.clear()
+    g.it.reach = 0.0
+    g.it.lean = 0.0
+    g.it.ghost = 0.0
+}
+pub fn Game.place(mut g: Game, m: Mode, p: V3, yaw: f32) {
+    g.it.mode = m
+    g.it.p = p
+    g.it.yaw = yaw
+    g.it.path.clear()
+    g.it.reach = 0.0
+    g.it.lean = 0.0
+    g.it.ghost = 0.0
+    g.it.wait = 0.0
+    g.it.lost = 0.0
+}
+pub fn face_to(a: V3, b: V3) -> f32 { std.f32.atan2(b.x - a.x, b.z - a.z) }
+
+/// Which voice it wears for a taunt depends on whether you've ever given it yours.
+priv fn Game.taunt(mut g: Game) {
+    if !g.quiet() { return }
+    let r = g.rng.next()
+    let id = if r < 0.25 { V_H_HUNT1 } else if r < 0.5 { V_H_HUNT2 } else if r < 0.75 && g.keep.answered > 0 { V_H_HUNT3 } else { V_H_HUNT4 }
+    let at = g.it.p.add(v3(0.0, 2.0, 0.0))
+    g.speak_at(id, 0.0, at)
+}
+
+pub fn Game.catch_you(mut g: Game) {
+    g.hush_up()
+    g.me.hidden = 0
+    g.it.mode = Mode.Caught
+    g.it.wait = 0.0
+    g.keep.caught += 1
+    g.snd(S_SCREAM1, 1.0)
+    g.snd(S_STING1, 1.0)
+    g.snd(S_SUB, 1.0)
+    g.shake = 1.0
+    g.glitch = 1.0
+    let f = g.fwd()
+    let flat = v3(f.x, 0.0, f.z).norm()
+    g.it.p = g.me.p.add(flat.mul(0.95))
+    g.it.yaw = face_to(g.it.p, g.me.p)
+}
+
+/// Back to the last safe place. The count goes on.
+priv fn Game.wake(mut g: Game) {
+    g.me.hidden = 0
+    g.me.vx = 0.0
+    g.me.vz = 0.0
+    g.me.pitch = 0.0
+    g.me.lit = true
+    g.fade = 1.0
+    g.black(0.0, 2.5)
+    if g.beat == Beat.Hide {
+        g.vanish()
+        g.me.p = v3(5.6, UP, 3.2)
+        g.me.yaw = PI * 1.5
+        g.go(Beat.Hide)
+        g.step = 3
+        g.bt = 6.0
+        g.set_goal("HIDE.")
+    } else {
+        g.me.p = v3(0.0, 0.0, 7.9)
+        g.me.yaw = 0.0
+        g.place(.Wander, g.h.nav[21], 0.0)
+        g.it.grace = 12.0
+        g.send(13)
+        g.speak(V_COUNT_ONE, 1.0)
+        for i in 0u64..g.h.pics.len() { g.h.pics[i].wrong = true }
+    }
+}
+
+pub fn Game.stalk(mut g: Game, dt: f32) {
+    g.it.t += dt
+    g.it.grace = maxf(0.0, g.it.grace - dt)
+    g.it.twitch = maxf(0.0, g.it.twitch - dt)
+    if g.it.shown() && g.rng.chance(dt * 0.35) {
+        g.it.twitch = 0.35
+        g.it.tilt = g.rng.range(-1.0, 1.0)
+        let at = g.it.p.add(v3(0.0, 1.8, 0.0))
+        if g.it.mode != Mode.Mirror { g.snd_at(if g.rng.chance(0.5) { S_BONES1 } else { S_BONES2 }, 0.5, at) }
+    }
+    let me = g.me.p
+    let d = g.it.p.dist(me)
+    match g.it.mode {
+        .Off | .Still | .Mirror => {}
+        .March => {
+            let _ = g.follow(1.15, dt)
+        }
+        .Caught => {
+            g.it.wait += dt
+            g.it.reach = 1.0
+            g.dread_to = 1.0
+            // and closer
+            let gap = 0.95 - smooth(0.05, 0.5, g.it.wait) * 0.36
+            let out = v3(g.it.p.x - me.x, 0.0, g.it.p.z - me.z).norm()
+            g.it.p = v3(me.x + out.x * gap, g.it.p.y, me.z + out.z * gap)
+            if g.it.wait > 1.15 && g.fade_to < 0.5 { g.black(1.0, 0.12) }
+            if g.it.wait > 3.4 { g.wake() }
+        }
+        .Come => {
+            let to = me.sub(g.it.p)
+            if d > 1.25 {
+                g.stepping(to, 0.5, dt)
+                g.it.p = g.it.p.add(to.norm().mul(0.27 * dt))
+            } else {
+                g.it.lean = ease(g.it.lean, 1.0, 0.9, dt)
+                g.it.yaw = face_to(g.it.p, me)
+            }
+        }
+        .Wander | .Search | .Hunt => g.prowl(d, dt)
+    }
+}
+
+/// It hunts by ear first, and by sight only when you're close or your torch is on it.
+priv fn Game.prowl(mut g: Game, d: f32, dt: f32) {
+    let me = g.me.p
+    let same = absf(me.y - g.it.p.y) < 1.2
+    let head = g.it.p.add(v3(0.0, 2.0, 0.0))
+    let clear = g.me.hidden == 0 && g.h.sees(head, g.eye())
+    let front = v3(sinf(g.it.yaw), 0.0, cosf(g.it.yaw)).dot(me.sub(g.it.p).norm())
+    let sight: f32 = if g.me.lit && g.me.torch { 11.0 } else if g.me.crouch { 3.4 } else { 6.0 }
+    let sees = clear && same && d < sight && (front > 0.1 || d < 2.0)
+    let hears = g.me.noise > 0.0 && d < g.me.noise * (if clear { 1.35 } else { 0.8 })
+    let allowed = g.opts.hunted && g.it.grace <= 0.0 && g.beat == Beat.Roam
+    g.it.mutter -= dt
+    if g.it.mutter < 0.0 {
+        g.it.mutter = g.rng.range(9.0, 17.0)
+        if d < 14.0 { g.taunt() }
+    }
+    if g.it.mode == Mode.Hunt {
+        g.dread_to = 1.0
+        g.it.reach = ease(g.it.reach, sat(1.6 - d * 0.35), 4.0, dt)
+        g.it.lost = if sees || hears { 0.0 } else { g.it.lost + dt }
+        // it tires a little each time it catches you
+        let speed = 2.75 - minf(3.0, g.keep.caught.to_f32()) * 0.22
+        if g.me.hidden != 0 && !g.it.saw_hide && g.it.lost > 0.6 {
+            g.it.mode = Mode.Search
+            g.it.wait = 7.0
+            g.send(g.h.node(g.me.came))
+            return
+        }
+        if clear && same && d < 7.0 {
+            let to = me.sub(g.it.p)
+            g.stepping(to, speed, dt)
+            let q = g.it.p.add(v3(to.x, 0.0, to.z).norm().mul(minf(speed * dt, d)))
+            g.it.p = g.h.slide(q, 0.2, 1.8)
+            g.it.p.y = maxf(g.h.ground(g.it.p.add(v3(0.0, 0.1, 0.0))), g.it.p.y - dt * 3.0)
+            g.doors_for_it()
+            g.it.path.clear()
+        } else {
+            if g.it.path.is_empty() || g.rng.chance(dt * 1.5) {
+                let n = g.h.node(if g.me.hidden != 0 { g.me.came } else { me })
+                g.send(n)
+            }
+            let _ = g.follow(speed, dt)
+        }
+        let reachy: f32 = if g.me.hidden != 0 { 1.7 } else { 0.95 }
+        if d < reachy && absf(me.y - g.it.p.y) < 1.0 && (g.me.hidden == 0 || g.it.saw_hide) { g.catch_you() }
+        if g.it.lost > 6.5 && g.it.mode == Mode.Hunt {
+            g.it.mode = Mode.Search
+            g.it.wait = 6.0
+            if g.quiet() {
+                let at = head
+                g.speak_at(V_H_LOST, 0.4, at)
+            }
+        }
+        return
+    }
+    g.it.reach = ease(g.it.reach, 0.0, 2.0, dt)
+    g.dread_to = 0.35 + sat(1.0 - d / 12.0) * 0.5
+    if allowed && (sees || hears && d < 3.0) {
+        g.it.mode = Mode.Hunt
+        g.it.lost = 0.0
+        g.it.saw_hide = false
+        let at = head
+        g.snd_at(S_GROWL1, 1.0, at)
+        g.snd(S_STING2, 0.65)
+        g.glitch = 0.7
+        if g.quiet() { g.speak_at(V_H_FOUND, 0.1, at) }
+        return
+    }
+    if allowed && hears {
+        g.it.mode = Mode.Search
+        g.it.wait = 5.0
+        g.send(g.h.node(me))
+    }
+    if g.follow(if g.it.mode == Mode.Search { 1.5 } else { 0.95 }, dt) {
+        g.it.wait -= dt
+        g.it.yaw += sinf(g.it.t * 0.9) * dt * 0.8
+        if g.it.wait <= 0.0 {
+            g.it.mode = Mode.Wander
+            g.it.wait = g.rng.range(2.0, 5.0)
+            let n = (g.rng.next() * 23.99).to_u64()
+            // it has a feeling about where you are
+            let to = if g.rng.chance(0.45) { g.h.node(me) } else { n }
+            g.send(to)
+        }
+    }
+}
+
+pub fn Game.pose(g: Game) -> Pose {
+    // a dozen poses a second, never quite evenly, so it moves like something being moved
+    let q = std.f32.floor(g.it.t * 12.0) / 12.0
+    let w = std.f32.floor(g.it.walk * 11.0) / 11.0
+    let jerk: f32 = if g.it.twitch > 0.0 { sinf(q * 91.0) * 0.6 } else { 0.0 }
+    let stand = pose_stand(q, g.it.tilt + jerk)
+    let p = match g.it.mode {
+        .March | .Wander | .Search | .Hunt | .Come => {
+            let moving = !g.it.path.is_empty() || g.it.mode is .Hunt | .Come
+            if moving { pose_walk(w, g.it.reach) } else { stand }
+        }
+        .Caught => {
+            let a = pose_walk(q * 3.0, 1.0)
+            a.rot[B_NECK] = v3(-0.2, 0.0, jerk)
+            a.rot[B_HEAD] = v3(-0.1 + sinf(q * 47.0) * 0.12, sinf(q * 61.0) * 0.14, 0.25 + sinf(q * 53.0) * 0.3)
+            a.rot[B_HIPS] = v3(0.1, 0.0, 0.0)
+            a
+        }
+        _ => stand
+    }
+    if g.it.lean > 0.01 { p.mix(pose_lean(q), g.it.lean) } else { p }
+}
+pub fn Game.it_root(g: Game) -> M4 {
+    // when it has you, its face comes down to yours
+    let sink: f32 = if g.it.mode is .Caught { g.me.eye - 2.1 } else { 0.0 }
+    M4.at(g.it.p.add(v3(0.0, sink, 0.0))).mul(M4.rot_y(g.it.yaw))
+}
+
+test "it can walk from anywhere to anywhere" {
+    let h = House.build()
+    for a in 0u64..h.nav.len() {
+        let r = h.route(a, 20)
+        assert !r.is_empty()
+        assert r[0].dist(h.nav[a]) < 0.01
+    }
+}
+test "nothing on its map is inside a wall" {
+    let h = House.build()
+    for n in h.nav {
+        let q = h.slide(n, 0.2, 1.8)
+        assert q.dist(n) < 0.05
+    }
+}

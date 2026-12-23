@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hell House</title>
+<meta name="description" content="Play Hell House, a first-person horror game that runs in your browser.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:"HH Title";src:url(../fonts/title.woff2) format("woff2");font-display:block}
+@font-face{font-family:"HH Body";src:url(../fonts/body.woff2) format("woff2");font-display:block}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#000;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
+.playing canvas{cursor:none}
+#gate{position:fixed;inset:0;z-index:2;display:grid;place-items:center;overflow:auto;padding:24px;background:#000;color:#cfc6b4;font:18px/1.55 "HH Body",Georgia,serif;transition:opacity 1.4s;text-align:center}
+#gate.gone{opacity:0;pointer-events:none}
+#gate>div{max-width:560px;display:grid;gap:22px;justify-items:center}
+h1{font:400 clamp(44px,9vw,76px)/1 "HH Title",serif;color:#a3140c}
+#warn{color:#a99f8c;text-wrap:pretty}
+#warn b{color:#d8cfbd;font-weight:400}
+button{font:22px "HH Body",serif;color:#e2d9c7;background:none;border:1px solid #5b1712;padding:12px 44px;cursor:pointer}
+button:hover,button:focus-visible{background:#5b1712;outline:none}
+button[hidden],#bar[hidden]{display:none}
+#bar{width:240px;height:2px;background:#241a17;position:relative}
+#bar::after{content:"";position:absolute;inset:0;background:#a3140c;transform-origin:left;transform:scaleX(var(--p,0));transition:transform .3s}
+#status{min-height:1.5em;color:#6f6759;font-size:15px}
+a{color:#a99f8c}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#thumbs{display:none}
+.touch.playing #thumbs{display:block}
+#thumbs button{position:fixed;width:64px;height:64px;padding:0;border-radius:50%;font-size:13px;color:#cfc6b4;border-color:#cfc6b455;background:#0005}
+#t-use{right:calc(20px + env(safe-area-inset-right));bottom:110px}#t-torch{right:calc(96px + env(safe-area-inset-right));bottom:56px}#t-low{right:calc(20px + env(safe-area-inset-right));bottom:28px}#t-esc{right:calc(16px + env(safe-area-inset-right));top:16px}
+@media (prefers-reduced-motion:reduce){#gate,#bar::after{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Hell House, the game"></canvas>
+<div id="gate"><div>
+  <h1 id="headline">Hell House</h1>
+  <p id="warn"><b>This is a horror game.</b> It has sudden loud noises, flashing light, being chased, a child in danger, and death. If flashing light can hurt you, turn flashing down in the settings before you go inside.<br><br>Wear headphones. It moves around you.</p>
+  <div id="bar" hidden></div>
+  <button id="go">Knock</button>
+  <p id="status" role="status"></p>
+  <p><a href="../">Go back</a></p>
+</div></div>
+<div id="thumbs"><button id="t-use">touch</button><button id="t-torch">torch</button><button id="t-low">crouch</button><button id="t-esc">pause</button></div>
+<div class="sr" aria-live="polite" id="caption"></div>
+<div class="sr" aria-live="polite" id="goal"></div>
+<div class="sr" aria-live="polite" id="prompt"></div>
+<noscript>Hell House needs JavaScript and WebGPU.</noscript>
+<script type="module" src="host.js"></script>
+</body>
+</html>

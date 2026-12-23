@@ -1,0 +1,133 @@
+namespace hh;
+
+pub const PI: f32 = 3.14159265
+pub const TAU: f32 = 6.2831853
+
+@derive(Copy)
+pub struct V3 { x: f32, y: f32, z: f32 }
+
+pub fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x, y, z } }
+pub fn V3.add(a: V3, b: V3) -> V3 { v3(a.x + b.x, a.y + b.y, a.z + b.z) }
+pub fn V3.sub(a: V3, b: V3) -> V3 { v3(a.x - b.x, a.y - b.y, a.z - b.z) }
+pub fn V3.mul(a: V3, s: f32) -> V3 { v3(a.x * s, a.y * s, a.z * s) }
+pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+pub fn V3.cross(a: V3, b: V3) -> V3 {
+    v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+pub fn V3.len(a: V3) -> f32 { a.dot(a).sqrt() }
+pub fn V3.norm(a: V3) -> V3 {
+    let l = V3.len(a)
+    if l < 0.000001 { v3(0.0, 1.0, 0.0) } else { a.mul(1.0 / l) }
+}
+pub fn V3.mix(a: V3, b: V3, t: f32) -> V3 { a.add(b.sub(a).mul(t)) }
+pub fn V3.dist(a: V3, b: V3) -> f32 { V3.len(a.sub(b)) }
+/// Distance ignoring height.
+pub fn V3.flat_dist(a: V3, b: V3) -> f32 {
+    let dx = a.x - b.x
+    let dz = a.z - b.z
+    (dx * dx + dz * dz).sqrt()
+}
+
+pub fn clampf(x: f32, lo: f32, hi: f32) -> f32 { if x < lo { lo } else if x > hi { hi } else { x } }
+pub fn sat(x: f32) -> f32 { clampf(x, 0.0, 1.0) }
+pub fn maxf(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+pub fn minf(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+pub fn absf(a: f32) -> f32 { if a < 0.0 { -a } else { a } }
+pub fn mixf(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    let t = sat((x - a) / (b - a))
+    t * t * (3.0 - 2.0 * t)
+}
+/// Frame-rate independent approach: covers the same ground in the same time at any refresh rate.
+pub fn ease(cur: f32, to: f32, rate: f32, dt: f32) -> f32 { mixf(to, cur, std.f32.exp(-rate * dt)) }
+pub fn sinf(x: f32) -> f32 { std.f32.sin(x) }
+pub fn cosf(x: f32) -> f32 { std.f32.cos(x) }
+/// Shortest signed way round from one heading to another.
+pub fn turn(from: f32, to: f32) -> f32 {
+    let d = std.f32.rem_euclid(to - from + PI, TAU)
+    d - PI
+}
+
+/// Column-major, so it goes to WGSL as is.
+@derive(Copy)
+pub struct M4 { x: V3, y: V3, z: V3, t: V3 }
+
+pub fn M4.id() -> M4 { M4 { x: v3(1.0, 0.0, 0.0), y: v3(0.0, 1.0, 0.0), z: v3(0.0, 0.0, 1.0), t: v3(0.0, 0.0, 0.0) } }
+pub fn M4.at(p: V3) -> M4 { M4 { t: p, ..M4.id() } }
+pub fn M4.rot_y(a: f32) -> M4 {
+    let c = cosf(a)
+    let s = sinf(a)
+    M4 { x: v3(c, 0.0, -s), z: v3(s, 0.0, c), ..M4.id() }
+}
+pub fn M4.rot_x(a: f32) -> M4 {
+    let c = cosf(a)
+    let s = sinf(a)
+    M4 { y: v3(0.0, c, s), z: v3(0.0, -s, c), ..M4.id() }
+}
+pub fn M4.rot_z(a: f32) -> M4 {
+    let c = cosf(a)
+    let s = sinf(a)
+    M4 { x: v3(c, s, 0.0), y: v3(-s, c, 0.0), ..M4.id() }
+}
+pub fn M4.scale(s: V3) -> M4 {
+    M4 { x: v3(s.x, 0.0, 0.0), y: v3(0.0, s.y, 0.0), z: v3(0.0, 0.0, s.z), t: v3(0.0, 0.0, 0.0) }
+}
+pub fn M4.dir(m: M4, v: V3) -> V3 { m.x.mul(v.x).add(m.y.mul(v.y)).add(m.z.mul(v.z)) }
+pub fn M4.pt(m: M4, v: V3) -> V3 { M4.dir(m, v).add(m.t) }
+pub fn M4.mul(a: M4, b: M4) -> M4 {
+    M4 { x: M4.dir(a, b.x), y: M4.dir(a, b.y), z: M4.dir(a, b.z), t: M4.pt(a, b.t) }
+}
+pub fn M4.push(m: M4, mut out: Vec<f32>) {
+    push_v(mut out, m.x, 0.0)
+    push_v(mut out, m.y, 0.0)
+    push_v(mut out, m.z, 0.0)
+    push_v(mut out, m.t, 1.0)
+}
+pub fn push_v(mut out: Vec<f32>, v: V3, w: f32) {
+    out.push(v.x)
+    out.push(v.y)
+    out.push(v.z)
+    out.push(w)
+}
+
+/// xorshift: small, seeded, the same house every time for the same seed.
+@derive(Copy)
+pub struct Rng { s: u32 }
+@overflow(wrap)
+pub fn Rng.next(mut r: Rng) -> f32 {
+    r.s ^= r.s << 13
+    r.s ^= r.s >> 17
+    r.s ^= r.s << 5
+    (r.s >> 8).to_f32() / 16777216.0
+}
+pub fn Rng.range(mut r: Rng, a: f32, b: f32) -> f32 { a + (b - a) * Rng.next(mut r) }
+pub fn Rng.chance(mut r: Rng, p: f32) -> bool { Rng.next(mut r) < p }
+
+/// Smooth 1D noise in 0..1, for flames and failing bulbs.
+@overflow(wrap)
+priv fn hash1(n: i32) -> f32 {
+    let x: u32 = (n + 1000000).to_u32() * 374761393u32
+    x = (x ^ (x >> 13)) * 1274126177u32
+    ((x ^ (x >> 16)) & 0xffffffu32).to_f32() / 16777216.0
+}
+pub fn wobble(x: f32) -> f32 {
+    let i = std.f32.floor(x)
+    let f = x - i
+    let n = i.to_i32()
+    mixf(hash1(n), hash1(n + 1), f * f * (3.0 - 2.0 * f))
+}
+
+test "matrices compose" {
+    let m = M4.at(v3(1.0, 2.0, 3.0)).mul(M4.rot_y(PI / 2.0))
+    let p = m.pt(v3(1.0, 0.0, 0.0))
+    assert p.dist(v3(1.0, 2.0, 2.0)) < 0.001
+}
+test "turn takes the short way" {
+    assert absf(turn(3.0, -3.0) - 0.2831853) < 0.001
+}
+test "noise stays in range" {
+    for i in 0u32..500u32 {
+        let w = wobble(i.to_f32() * 0.37 - 40.0)
+        assert w >= 0.0 && w <= 1.0
+    }
+}

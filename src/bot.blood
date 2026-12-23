@@ -1,0 +1,172 @@
+namespace hh;
+
+// A player who never gets frightened: walks the whole story through the same inputs a person has.
+
+const DT: f32 = 0.0333333
+
+priv fn Game.step_bot(mut g: Game, i: Input) {
+    g.tick(i, DT)
+    g.ev.clear()
+}
+priv fn Game.idle(mut g: Game, secs: f32) {
+    let t: f32 = 0.0
+    while t < secs {
+        g.step_bot(Input {})
+        t += DT
+    }
+}
+priv fn Game.look(mut g: Game, at: V3) {
+    let d = at.sub(g.eye()).norm()
+    g.me.yaw = std.f32.atan2(d.x, -d.z)
+    g.me.pitch = std.f32.asin(clampf(d.y, -1.0, 1.0))
+}
+/// Walks straight at a point, opening whatever door is in the way. False if it got stuck.
+priv fn Game.leg(mut g: Game, to: V3, run: bool) -> bool {
+    let t: f32 = 0.0
+    let cool: f32 = 0.0
+    let caught = g.keep.caught
+    while t < 14.0 {
+        let e = g.eye()
+        if g.me.p.flat_dist(to) < 0.22 { return true }
+        if g.keep.caught != caught { return false }
+        g.look(v3(to.x, e.y, to.z))
+        g.me.pitch = 0.0
+        cool -= DT
+        let i = Input { mz: 1.0, run }
+        if g.spot >= I_DOOR && cool < 0.0 {
+            let d = g.h.doors[(g.spot - I_DOOR).to_u64()]
+            if absf(d.to) < 0.1 {
+                i.use_it = true
+                cool = 1.6
+            }
+        }
+        g.step_bot(i)
+        t += DT
+    }
+    false
+}
+/// Finds its way across the house.
+priv fn Game.walk(mut g: Game, to: V3, run: bool) -> bool {
+    for _ in 0u32..30u32 {
+        let a = g.h.node(g.me.p)
+        let b = g.h.node(to)
+        let way = g.h.route(a, b)
+        let ok = true
+        for q in way {
+            if !g.leg(q, run) {
+                ok = false
+                break
+            }
+        }
+        if ok && g.leg(to, run) { return true }
+        // caught, or turned around: gather yourself and start again
+        g.idle(5.0)
+    }
+    false
+}
+priv fn Game.press(mut g: Game, at: V3, spot: u32) -> bool {
+    for _ in 0u32..60u32 {
+        g.look(at)
+        g.step_bot(Input {})
+        if g.spot == spot {
+            g.step_bot(Input { use_it: true })
+            return true
+        }
+    }
+    false
+}
+priv fn Game.until(mut g: Game, b: Beat, secs: f32) -> bool {
+    let t: f32 = 0.0
+    while t < secs {
+        if g.beat == b { return true }
+        g.step_bot(Input {})
+        t += DT
+    }
+    false
+}
+priv fn play(answer: bool, hunted: bool, seed: u32) -> Game {
+    let g = Game.new()
+    g.rng.s = seed
+    g.opts.hunted = hunted
+    g.u.w = 1280.0
+    g.u.h = 720.0
+    g.idle(3.0)
+    g.step_bot(Input { click: true, px: 640.0, py: g.u.h * 0.65 })
+    assert g.beat == Beat.Prologue
+    assert g.until(.Torch, 60.0)
+    assert g.walk(v3(2.1, 0.0, 7.4), false)
+    assert g.press(AT_TORCH, I_TORCH)
+    g.idle(8.0)
+    assert g.walk(v3(6.6, 0.0, 5.5), false)
+    assert g.press(AT_PHONE, I_PHONE)
+    while !(g.step == 1 && g.bt > 0.5) && g.beat == Beat.Speak1 { g.step_bot(Input {}) }
+    if answer { g.step_bot(Input { use_it: true }) }
+    assert g.until(.Tape1, 40.0)
+    assert g.press(AT_TAPE1, I_TAPE1)
+    assert g.beat == Beat.Up
+    g.idle(70.0)
+    assert g.step == 1
+    assert g.walk(v3(-5.2, UP, 6.3), false)
+    assert g.press(AT_TAPE2, I_TAPE2)
+    g.idle(60.0)
+    assert g.walk(v3(1.5, UP, -4.0), false)
+    assert g.press(AT_SINK, I_SINK)
+    assert g.until(.Nora, 40.0)
+    assert g.walk(v3(5.65, UP, 0.5), false) || g.beat == Beat.Key
+    g.idle(1.0)
+    if g.beat != Beat.Key { assert g.press(v3(5.65, 4.8, 0.9), I_DOOR + D_NORA.to_u32()) }
+    assert g.beat == Beat.Key
+    g.idle(2.0)
+    assert g.walk(v3(7.0, UP, 1.95), false)
+    assert g.press(AT_MUSICBOX, I_BOX)
+    assert g.walk(v3(4.75, UP, 2.0), false)
+    assert g.press(AT_WARDROBE_N.add(v3(0.0, 1.2, 0.0)), I_HIDE_N)
+    assert g.until(.Roam, 120.0)
+    g.step_bot(Input { use_it: true })
+    assert g.me.hidden == 0
+    g.idle(3.0)
+    assert g.walk(v3(2.3, 0.0, -4.05), true)
+    g.idle(1.0)
+    if g.h.doors[D_CELLAR].locked {
+        assert g.press(v3(3.1, 1.0, -4.05), I_DOOR + D_CELLAR.to_u32())
+        g.idle(3.0)
+    }
+    assert g.leg(v3(8.6, DOWN, -4.05), false)
+    assert g.beat == Beat.Cellar
+    g.idle(12.0)
+    assert g.leg(v3(11.1, DOWN, -2.6), false)
+    assert g.leg(v3(11.1, DOWN, 0.0), false)
+    assert g.leg(v3(11.1, DOWN, 6.6), false)
+    assert g.leg(v3(10.8, DOWN, 8.8), false)
+    assert g.beat == Beat.Furnace
+    g.idle(8.0)
+    assert g.leg(v3(9.9, DOWN, 11.6), false)
+    assert g.press(AT_TAPE4, I_TAPE4)
+    assert g.until(.LastCall, 120.0)
+    g.idle(5.0)
+    assert g.leg(v3(11.2, DOWN, 11.0), false)
+    assert g.press(AT_PHONE2, I_PHONE2)
+    while g.step == 0 { g.step_bot(Input {}) }
+    g.idle(3.0)
+    g
+}
+
+test "the whole story can be walked, and silence lets you out" {
+    let g = play(false, false, 11u32)
+    assert g.until(.Out, 160.0)
+    assert g.keep.answered == 0
+    g.idle(4.0)
+    assert g.leg(v3(11.0, DOWN, 12.4), false)
+    assert g.leg(v3(11.0, DOWN, 15.6), false)
+    assert g.until(.Credits, 20.0)
+    assert g.white
+}
+test "answering keeps you" {
+    let g = play(true, true, 5u32)
+    g.step_bot(Input { use_it: true })
+    assert g.beat == Beat.Spoke
+    assert g.keep.answered == 2
+    assert g.until(.Credits, 120.0)
+    assert !g.white
+    assert g.until(.Title, 60.0)
+}
