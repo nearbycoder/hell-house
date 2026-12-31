@@ -7,5 +7,5 @@ Package {
     entry: "hh.root"
     caps: []
     ffi: Ffi { symbols: ["hh_*"] }
-    toolchain: "0.0.24"
+    toolchain: "0.0.28"
 }

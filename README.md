@@ -32,7 +32,7 @@ The game times your graphics card before the door opens and picks how much detai
 
 ## Building
 
-You need [Blood](https://blood-lang.org/) 0.0.24, and LLD (`brew install lld@22 llvm@22` on a Mac). `package.blood` pins the version: if you have another one, run `blood toolchain install 0.0.24 --no-default`, and `./build.sh` will use it. It refuses to build with anything else.
+You need [Blood](https://blood-lang.org/) 0.0.28, and LLD (`brew install lld@22 llvm@22` on a Mac). `package.blood` pins the version: if you have another one, run `blood toolchain install 0.0.28 --no-default`, and `./build.sh` will use it. It refuses to build with anything else.
 
 ```sh
 ./build.sh                      # src/*.blood -> docs/play/hellhouse.wasm
